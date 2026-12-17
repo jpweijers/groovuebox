@@ -1,7 +1,7 @@
 ---
 id: 4
 title: Crusher limits are defined twice
-status: open
+status: spec'd
 created: 2026-12-17
 updated: 2026-12-17
 ---
