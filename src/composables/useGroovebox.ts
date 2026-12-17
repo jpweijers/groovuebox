@@ -100,6 +100,10 @@ export function useGroovebox() {
 
     await audioEngine.loadSamples(definitions)
 
+    // Delay times are derived from the tempo, so it has to be set before the tracks
+    audioEngine.setBpm(persistedState.value.tempo)
+    audioEngine.setCompressor(persistedState.value.compression)
+
     for (const track of persistedState.value.tracks) {
       if (track.sampleUrl) {
         audioEngine.setTrackVolume(track.id, track.volume)
@@ -110,6 +114,8 @@ export function useGroovebox() {
         audioEngine.setTrackDelay(track.id, track.delay)
         audioEngine.setTrackDelayFeedback(track.id, track.delayFeedback)
         audioEngine.setTrackDelayTime(track.id, track.delayDivision)
+        audioEngine.setTrackBitDepth(track.id, track.bitDepth)
+        audioEngine.setTrackSampleRateReduction(track.id, track.sampleRateReduction)
       }
     }
 
