@@ -69,7 +69,7 @@ function formatTrackNumber(track: string) {
   height: 82px;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   margin: 20px 0 14px;
   border-block: 1px solid color-mix(in srgb, var(--lcd-ink) 18%, transparent);
 }

@@ -1,7 +1,7 @@
 import { TRACK_PARAMETERS } from '@/domain/sound-parameters.ts'
 import { ATTACK_SECONDS, FILTER_Q, createDistortionCurve } from '@/audio/TrackChannel.ts'
 
-export const BAR_COUNT = 64
+export const BAR_COUNT = 254
 
 /** The decoded audio of a sample, as far as the waveform needs it. */
 export interface WaveformSample {

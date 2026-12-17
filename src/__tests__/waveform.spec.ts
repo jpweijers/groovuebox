@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BAR_COUNT, computeWaveform, type WaveformSample } from '@/audio/waveform.ts'
 import { TRACK_PARAMETERS } from '@/domain/sound-parameters.ts'
 
-const SAMPLE_RATE = 6400 // 1 second = 6400 frames = 100 frames per bar
+const SAMPLE_RATE = 6400 // 1 second = 6400 frames, about 25 frames per bar
 
 function sample(fill: (frame: number, length: number) => number, right?: Float32Array) {
   const left = Float32Array.from({ length: SAMPLE_RATE }, (_, i) => fill(i, SAMPLE_RATE))
@@ -20,16 +20,17 @@ const settings = {
 }
 
 describe('computeWaveform', () => {
-  it('gives 64 bars whose height is the highest peak in their slice', () => {
+  it('gives 254 bars whose height is the highest peak in their slice', () => {
     // A ramp from 0 to 1: the peak of each slice is at its end
     const bars = computeWaveform(
       sample((i, n) => i / (n - 1)),
       settings,
     )
 
+    expect(BAR_COUNT).toBe(254)
     expect(bars).toHaveLength(BAR_COUNT)
-    expect(bars[63]).toBeCloseTo(1, 5)
-    expect(bars[0]).toBeCloseTo(99 / 6399, 5)
+    expect(bars[BAR_COUNT - 1]).toBeCloseTo(1, 5)
+    expect(bars[0]).toBeCloseTo(25 / 6399, 5)
   })
 
   it('uses the size of negative peaks', () => {
@@ -77,8 +78,8 @@ describe('computeWaveform', () => {
       { ...settings, pitch: 12 },
     )
 
-    expect(bars.slice(0, 32).every((bar) => bar > 0.7)).toBe(true)
-    expect(bars.slice(32).every((bar) => bar === 0)).toBe(true)
+    expect(bars.slice(0, BAR_COUNT / 2).every((bar) => bar > 0.7)).toBe(true)
+    expect(bars.slice(BAR_COUNT / 2).every((bar) => bar === 0)).toBe(true)
   })
 
   it('pushes the end off the display an octave down', () => {
@@ -97,8 +98,8 @@ describe('computeWaveform', () => {
     )
 
     expect(bars[0]).toBeGreaterThan(0.5)
-    expect(bars[20]).toBe(0) // 0.2 s is bar 12.8; the source has stopped
-    expect(bars.slice(13).every((bar) => bar === 0)).toBe(true)
+    // The source has stopped after 0.2 s of the 1 s sample
+    expect(bars.slice(Math.ceil(BAR_COUNT * 0.2)).every((bar) => bar === 0)).toBe(true)
   })
 
   it('returns no bars for an empty sample', () => {
@@ -114,7 +115,7 @@ describe('computeWaveform', () => {
     )
 
     expect(bars[10]).toBe(0)
-    expect(bars[50]).toBe(1)
+    expect(bars[Math.floor(BAR_COUNT * 0.75)]).toBe(1)
   })
 
   it('rounds to the steps of a lower bit depth', () => {
@@ -133,10 +134,10 @@ describe('computeWaveform', () => {
     const plain = computeWaveform(ramp, { ...settings, bitDepth: 16 })
     const held = computeWaveform(ramp, { ...settings, sampleRateReduction: 32 })
 
-    // 100 frames per bar: the last value of a bar is no longer reached
+    // Bar 10 is frames 252 to 277: the last value of a bar is no longer reached
     expect(held[10]).toBeLessThan(plain[10]!)
     // and it is the start of the last group of 32 frames inside the bar
-    expect(held[10]).toBeCloseTo(1088 / SAMPLE_RATE, 3)
+    expect(held[10]).toBeCloseTo(256 / SAMPLE_RATE, 3)
   })
 
   it('raises quiet parts with drive', () => {

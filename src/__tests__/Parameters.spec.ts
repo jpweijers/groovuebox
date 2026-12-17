@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BAR_COUNT } from '@/audio/waveform.ts'
 import { FakeAudioContext, installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
 
 beforeEach(() => {
@@ -86,8 +87,11 @@ async function openWaveformDisplay() {
   return { wrapper, groovebox, bars }
 }
 
-/** What `dimmed()` is when all 64 bars are dim, or when none is. */
-const allBars = (dim: boolean) => Array.from({ length: 64 }, () => dim)
+// The fake sample is a steady 0.5. The first bars are still in the attack
+const MIDDLE = BAR_COUNT / 2
+
+/** What `dimmed()` is when all bars are dim, or when none is. */
+const allBars = (dim: boolean) => Array.from({ length: BAR_COUNT }, () => dim)
 
 describe('Parameters', () => {
   const cases = Object.entries(PAGES).flatMap(([page, knobs]) =>
@@ -142,16 +146,13 @@ describe('Parameters', () => {
   describe('waveform', () => {
     const openDisplay = openWaveformDisplay
 
-    // The fake sample is a steady 0.5. The first bars are still in the attack
-    const MIDDLE = 40
-
-    it('shows 64 bars of the selected track at its volume', async () => {
+    it('shows 254 bars of the selected track at its volume', async () => {
       const { groovebox, bars } = await openDisplay()
       groovebox.state.value.tracks[0]!.volume = 1
       groovebox.state.value.tracks[1]!.volume = 0.5
       await flushPromises()
 
-      expect(bars()).toHaveLength(64)
+      expect(bars()).toHaveLength(254)
       expect(bars()[MIDDLE]).toBeCloseTo(50)
 
       groovebox.selectTrack(1)
@@ -165,7 +166,7 @@ describe('Parameters', () => {
 
     it('is empty on the COMP page', async () => {
       const { wrapper, bars } = await openDisplay()
-      expect(bars()).toHaveLength(64)
+      expect(bars()).toHaveLength(BAR_COUNT)
 
       const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'COMP')!
       await button.trigger('click')
@@ -244,12 +245,12 @@ describe('Parameters', () => {
 
       expect(
         dimmed()
-          .slice(0, 24)
+          .slice(0, BAR_COUNT * 0.375)
           .every((bar) => !bar),
       ).toBe(true)
       expect(
         dimmed()
-          .slice(40)
+          .slice(BAR_COUNT * 0.625)
           .every((bar) => bar),
       ).toBe(true)
     })
@@ -317,7 +318,7 @@ describe('Parameters', () => {
 
       groovebox.selectedTrack.value.volume = 0.5
       await nextTick()
-      expect(bars()[40]).toBeCloseTo(25)
+      expect(bars()[MIDDLE]).toBeCloseTo(25)
     })
 
     it('finishes the sweep after a visit to the COMP page', async () => {
@@ -335,7 +336,7 @@ describe('Parameters', () => {
       await run(20)
       await open('Mix')
       await run(20)
-      expect(dimmed()).toHaveLength(64)
+      expect(dimmed()).toHaveLength(BAR_COUNT)
       expect(dimmed().some((bar) => bar)).toBe(true)
 
       await run(100)
