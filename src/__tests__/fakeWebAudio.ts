@@ -1,0 +1,156 @@
+import { vi } from 'vitest'
+
+/** Minimal Web Audio stand-in: jsdom has none. Records the last value each parameter was sent to. */
+export class FakeParam {
+  constructor(public value = 0) {}
+  setValueAtTime(value: number) {
+    this.value = value
+  }
+  setTargetAtTime(value: number) {
+    this.value = value
+  }
+  linearRampToValueAtTime(value: number) {
+    this.value = value
+  }
+  exponentialRampToValueAtTime(value: number) {
+    this.value = value
+  }
+  cancelScheduledValues() {}
+}
+
+export class FakeNode {
+  readonly outputs: FakeNode[] = []
+  constructor(readonly kind: string) {}
+  connect(target: FakeNode) {
+    this.outputs.push(target)
+  }
+}
+
+export class FakeGain extends FakeNode {
+  readonly gain = new FakeParam(1)
+}
+
+export class FakeDelay extends FakeNode {
+  readonly delayTime = new FakeParam()
+
+  /** The gain that feeds the delay back into itself. */
+  get feedback(): FakeGain {
+    return this.outputs.find((node) => node.outputs.includes(this)) as FakeGain
+  }
+}
+
+export class FakeSource extends FakeNode {
+  readonly playbackRate = new FakeParam(1)
+  buffer: unknown = null
+  startedAt: number | null = null
+  stoppedAt: number | null = null
+  start(time: number) {
+    this.startedAt = time
+  }
+  stop(time: number) {
+    this.stoppedAt = time
+  }
+  addEventListener() {}
+}
+
+class FakeCompressor extends FakeNode {
+  readonly threshold = new FakeParam(-24)
+  readonly ratio = new FakeParam(12)
+  readonly attack = new FakeParam(0.003)
+  readonly release = new FakeParam(0.25)
+}
+
+class FakeWorkletNode extends FakeNode {
+  readonly parameters = new Map([
+    ['bitDepth', new FakeParam(16)],
+    ['sampleRateReduction', new FakeParam(1)],
+  ])
+  constructor(context: FakeAudioContext, name: string) {
+    super(name)
+    // Browsers register worklet modules per context
+    if (!context.workletLoaded) throw new Error(`Unknown AudioWorklet name '${name}'`)
+    context.crushers.push(this)
+  }
+}
+
+export class FakeAudioContext {
+  static instances: FakeAudioContext[] = []
+  static get current(): FakeAudioContext {
+    return FakeAudioContext.instances[FakeAudioContext.instances.length - 1]!
+  }
+
+  currentTime = 0
+  state = 'running'
+  readonly sampleRate = 100
+  readonly destination = new FakeNode('destination')
+  readonly crushers: FakeWorkletNode[] = []
+  readonly delays: FakeDelay[] = []
+  readonly sources: FakeSource[] = []
+  compressor!: FakeCompressor
+  workletLoaded = false
+
+  readonly audioWorklet = {
+    addModule: async () => {
+      this.workletLoaded = true
+    },
+  }
+
+  constructor() {
+    FakeAudioContext.instances.push(this)
+  }
+
+  async resume() {}
+  async close() {
+    this.state = 'closed'
+  }
+  async decodeAudioData() {
+    return {}
+  }
+  createGain() {
+    return new FakeGain('gain')
+  }
+  createDynamicsCompressor() {
+    return (this.compressor = new FakeCompressor('compressor'))
+  }
+  createStereoPanner() {
+    return Object.assign(new FakeNode('panner'), { pan: new FakeParam() })
+  }
+  createBiquadFilter() {
+    return Object.assign(new FakeNode('filter'), { frequency: new FakeParam(), Q: new FakeParam() })
+  }
+  createWaveShaper() {
+    return new FakeNode('distortion')
+  }
+  createConvolver() {
+    return new FakeNode('reverb')
+  }
+  createDelay() {
+    const delay = new FakeDelay('delay')
+    this.delays.push(delay)
+    return delay
+  }
+  createBufferSource() {
+    const source = new FakeSource('source')
+    this.sources.push(source)
+    return source
+  }
+  createBuffer(numberOfChannels: number, length: number) {
+    return { numberOfChannels, getChannelData: () => new Float32Array(length) }
+  }
+}
+
+export function installFakeWebAudio(): void {
+  FakeAudioContext.instances = []
+  vi.stubGlobal('AudioContext', FakeAudioContext)
+  vi.stubGlobal('AudioWorkletNode', FakeWorkletNode)
+  vi.stubGlobal('fetch', async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) }))
+}
+
+export function installFakeStorage(): void {
+  const items = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+  })
+}
