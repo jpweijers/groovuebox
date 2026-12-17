@@ -1,7 +1,7 @@
 ---
 id: 1
 title: Fix "Adjusted BMP" typo in BPM calculator
-status: open
+status: spec'd
 created: 2026-12-17
 updated: 2026-12-17
 ---
