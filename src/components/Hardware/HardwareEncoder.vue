@@ -25,7 +25,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:modelValue': [value: number]
-  change: [value: number]
 }>()
 
 const DRAG_THRESHOLD_PX = 4
@@ -54,13 +53,8 @@ function updateValue(value: number): void {
   emit('update:modelValue', previewValue.value)
 }
 
-function commitValue(): void {
-  emit('change', previewValue.value)
-}
-
 function resetValue(): void {
   updateValue(props.defaultValue)
-  commitValue()
 }
 
 function valueToRatio(value: number): number {
@@ -140,10 +134,6 @@ function finishDrag(event: PointerEvent): void {
   event.preventDefault()
 
   if (event.pointerId !== pointerId) return
-
-  if (moved) {
-    commitValue()
-  }
 
   resetInteraction()
 

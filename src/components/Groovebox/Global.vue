@@ -17,7 +17,6 @@ const { state, setBpm, play, stop, resetAllTracks } = useGroovebox()
       :max="240"
       :step="1"
       @update:model-value="(bpm) => setBpm(bpm)"
-      @change="(bpm) => setBpm(bpm)"
     />
     <div class="transport">
       <HardwareButton @click="stop()">■ STOP</HardwareButton>
