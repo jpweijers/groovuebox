@@ -1,0 +1,257 @@
+import {
+  TRACK_PARAMETERS,
+  type TrackParameterName,
+  type TrackParameters,
+} from '@/domain/sound-parameters.ts'
+import type { TimeDivision } from '@/domain/time-division.interface.ts'
+
+const ATTACK_SECONDS = 0.002
+const RELEASE_SECONDS = 0.005
+
+/** Moves to a new value quickly, but gradually enough not to click. */
+export function glide(parameter: AudioParam, value: number, now: number): void {
+  parameter.cancelScheduledValues(now)
+  parameter.setTargetAtTime(value, now, 0.01)
+}
+
+/** One hit of a sample. */
+export class Voice {
+  constructor(
+    private readonly context: AudioContext,
+    private readonly source: AudioBufferSourceNode,
+    private readonly gain: GainNode,
+  ) {}
+
+  /** Fades out just in time to be silent at `stopTime`. */
+  release(stopTime: number): void {
+    const releaseStart = Math.max(this.context.currentTime, stopTime - RELEASE_SECONDS)
+    const gain = this.gain.gain
+    const currentValue = gain.value
+
+    gain.cancelScheduledValues(releaseStart)
+    gain.setValueAtTime(currentValue, releaseStart)
+    gain.linearRampToValueAtTime(0, stopTime)
+
+    this.source.stop(stopTime)
+  }
+}
+
+/** The effects chain a track plays through, from crusher to mute. */
+export class TrackChannel {
+  /** The most recent hit. A track plays one at a time. */
+  voice: Voice | null = null
+
+  private readonly bitcrusher: AudioWorkletNode
+  private readonly distortion: WaveShaperNode
+  private readonly filter: BiquadFilterNode
+  private readonly volume: GainNode
+  private readonly panner: StereoPannerNode
+  private readonly delaySend: GainNode
+  private readonly delay: DelayNode
+  private readonly delayFeedback: GainNode
+  private readonly preReverbMix: GainNode
+  private readonly reverbSend: GainNode
+  private readonly reverb: ConvolverNode
+  private readonly mute: GainNode
+
+  private readonly applied: Partial<TrackParameters> = {}
+  private tempo = 0
+
+  constructor(
+    private readonly context: AudioContext,
+    private readonly sample: AudioBuffer,
+    reverbImpulse: AudioBuffer,
+    output: AudioNode,
+  ) {
+    this.bitcrusher = new AudioWorkletNode(context, 'bitcrusher', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+    })
+
+    this.distortion = context.createWaveShaper()
+    this.distortion.oversample = '2x'
+
+    this.filter = context.createBiquadFilter()
+    this.filter.type = 'lowpass'
+    this.filter.frequency.value = TRACK_PARAMETERS.filter.default
+    this.filter.Q.value = 0.7
+
+    this.volume = context.createGain()
+    this.panner = context.createStereoPanner()
+
+    this.delaySend = context.createGain()
+    this.delaySend.gain.value = TRACK_PARAMETERS.delay.default
+    this.delay = context.createDelay(4)
+    this.delayFeedback = context.createGain()
+    this.delayFeedback.gain.value = TRACK_PARAMETERS.delayFeedback.default
+
+    this.preReverbMix = context.createGain()
+    this.reverbSend = context.createGain()
+    this.reverbSend.gain.value = TRACK_PARAMETERS.reverb.default
+    this.reverb = context.createConvolver()
+    this.reverb.buffer = reverbImpulse
+
+    this.mute = context.createGain()
+
+    this.bitcrusher.connect(this.distortion)
+    this.distortion.connect(this.filter)
+    this.filter.connect(this.volume)
+    this.volume.connect(this.panner)
+    this.panner.connect(this.preReverbMix)
+
+    // Delay
+    this.panner.connect(this.delaySend)
+    this.delaySend.connect(this.delay)
+    this.delay.connect(this.preReverbMix)
+    this.delay.connect(this.delayFeedback)
+    this.delayFeedback.connect(this.delay)
+
+    // Reverb
+    this.preReverbMix.connect(this.mute)
+    this.preReverbMix.connect(this.reverbSend)
+    this.reverbSend.connect(this.reverb)
+    this.reverb.connect(this.mute)
+
+    this.mute.connect(output)
+  }
+
+  /** Brings the channel in line with the track. Only touches what changed since the last time. */
+  update(track: TrackParameters, tempo: number, audible: boolean): void {
+    if (tempo !== this.tempo) {
+      this.tempo = tempo
+      // Echoes follow the tempo, so their time has to be worked out again
+      delete this.applied.delayDivision
+    }
+
+    for (const name of Object.keys(this.setters) as TrackParameterName[]) {
+      this.apply(name, track[name])
+    }
+
+    const muteGain = audible ? 1 : 0
+    if (this.mute.gain.value !== muteGain) this.mute.gain.value = muteGain
+  }
+
+  play(time: number, velocity: number, pitch: number, decay: number): Voice {
+    this.voice?.release(time)
+
+    const source = this.context.createBufferSource()
+    source.buffer = this.sample
+    source.playbackRate.setValueAtTime(Math.pow(2, pitch / 12), time)
+
+    const gain = this.context.createGain()
+    const safeVelocity = Math.min(1, Math.max(0, velocity))
+    gain.gain.setValueAtTime(0, time)
+    gain.gain.linearRampToValueAtTime(safeVelocity, time + ATTACK_SECONDS)
+
+    source.connect(gain)
+    gain.connect(this.bitcrusher)
+    source.start(time)
+
+    if (decay < TRACK_PARAMETERS.decay.max) {
+      const decayEnd = time + Math.max(decay / 1000, ATTACK_SECONDS + 0.001)
+
+      gain.gain.exponentialRampToValueAtTime(0.0001, decayEnd)
+      source.stop(decayEnd)
+    }
+
+    this.voice = new Voice(this.context, source, gain)
+    return this.voice
+  }
+
+  /** Silences the channel for good, including echoes and reverb. */
+  remove(): void {
+    this.voice?.release(this.context.currentTime)
+
+    // The crusher would otherwise keep running for as long as the context does
+    this.bitcrusher.port.postMessage('stop')
+
+    for (const node of [
+      this.bitcrusher,
+      this.distortion,
+      this.filter,
+      this.volume,
+      this.panner,
+      this.delaySend,
+      this.delay,
+      this.delayFeedback,
+      this.preReverbMix,
+      this.reverbSend,
+      this.reverb,
+      this.mute,
+    ]) {
+      node.disconnect()
+    }
+  }
+
+  private apply<Name extends TrackParameterName>(name: Name, value: TrackParameters[Name]): void {
+    if (this.applied[name] === value) return
+
+    this.applied[name] = value
+    this.setters[name]?.(value)
+  }
+
+  /**
+   * Sends a sound parameter to the effects chain, which keeps it until it changes.
+   * `null`: not part of that chain. The scheduler reads the current value for every hit,
+   * to decide when it plays (swing, offset) or how that one hit sounds (pitch, decay).
+   */
+  private readonly setters: {
+    [Name in TrackParameterName]: ((value: TrackParameters[Name]) => void) | null
+  } = {
+    volume: (value) => this.glide(this.volume.gain, value),
+    pan: (value) => this.glide(this.panner.pan, value),
+    reverb: (value) => this.glide(this.reverbSend.gain, Math.sin(value * Math.PI * 0.5)),
+    pitch: null,
+    filter: (value) =>
+      this.glide(this.filter.frequency, Math.min(this.context.sampleRate / 2, value)),
+    decay: null,
+    distortion: (value) => {
+      this.distortion.curve = createDistortionCurve(value)
+    },
+    delay: (value) => this.glide(this.delaySend.gain, value),
+    delayFeedback: (value) => this.glide(this.delayFeedback.gain, value),
+    delayDivision: (value) => this.glide(this.delay.delayTime, delaySeconds(value, this.tempo)),
+    bitDepth: (value) => this.glide(this.bitcrusher.parameters.get('bitDepth')!, value),
+    sampleRateReduction: (value) =>
+      this.glide(this.bitcrusher.parameters.get('sampleRateReduction')!, value),
+    swing: null,
+    swingDivision: null,
+    offset: null,
+  }
+
+  private glide(parameter: AudioParam, value: number): void {
+    glide(parameter, value, this.context.currentTime)
+  }
+}
+
+function delaySeconds(division: TimeDivision, tempo: number): number {
+  const quarterNote = 60 / tempo
+
+  switch (division) {
+    case '1/4':
+      return quarterNote
+    case '1/8':
+      return quarterNote / 2
+    case '1/8T':
+      return quarterNote / 3
+    case '1/16':
+      return quarterNote / 4
+  }
+}
+
+function createDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
+  const sampleCount = 2048
+  const curve = new Float32Array(sampleCount)
+
+  const drive = 1 + amount * 33
+  const normalization = Math.tanh(drive)
+
+  for (let i = 0; i < sampleCount; i++) {
+    const input = (i / (sampleCount - 1)) * 2 - 1
+    const distorted = Math.tanh(input * drive) / normalization
+    curve[i] = input + (distorted - input) * amount
+  }
+
+  return curve
+}

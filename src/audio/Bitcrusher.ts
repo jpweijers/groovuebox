@@ -28,12 +28,23 @@ class Bitcrusher extends AudioWorkletProcessor {
 
   private phase = 0
   private readonly heldSamples: number[] = []
+  private stopped = false
+
+  constructor() {
+    super()
+    this.port.onmessage = () => {
+      this.stopped = true
+    }
+  }
 
   process(
     inputs: AudioWorkletInputs,
     outputs: AudioWorkletOutputs,
     parameters: AudioWorkletParameters,
   ): boolean {
+    // Lets the browser clean up this processor
+    if (this.stopped) return false
+
     const input = inputs[0]
     const output = outputs[0]
     const firstOutputChannel = output?.[0]

@@ -19,7 +19,7 @@ import {
 } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
 import { useStorage } from '@vueuse/core'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 const persistedState = useStorage<PersistedState>('groovebox', createGroovebox())
 const runtimeState = ref<RuntimeState>({ isPlaying: false, currentStep: 0, soloedTrackIds: [] })
@@ -39,37 +39,19 @@ const scheduler = new SequencerScheduler({
     runtimeState.value.currentStep = step
   },
 })
-let samplesLoaded = false
 
-/**
- * Sends a sound parameter to the track's effects chain, which keeps it until it changes.
- * `null`: not part of that chain. The scheduler reads the current value for every hit,
- * to decide when it plays (swing, offset) or how that one hit sounds (pitch, decay).
- */
-const engineSetters: {
-  [Name in TrackParameterName]: ((id: string, value: TrackParameters[Name]) => void) | null
-} = {
-  volume: (id, value) => audioEngine.setTrackVolume(id, value),
-  pan: (id, value) => audioEngine.setTrackPan(id, value),
-  reverb: (id, value) => audioEngine.setTrackReverb(id, value),
-  pitch: null,
-  filter: (id, value) => audioEngine.setTrackFilter(id, value),
-  decay: null,
-  distortion: (id, value) => audioEngine.setTrackDistortion(id, value),
-  delay: (id, value) => audioEngine.setTrackDelay(id, value),
-  delayFeedback: (id, value) => audioEngine.setTrackDelayFeedback(id, value),
-  delayDivision: (id, value) => audioEngine.setTrackDelayTime(id, value),
-  bitDepth: (id, value) => audioEngine.setTrackBitDepth(id, value),
-  sampleRateReduction: (id, value) => audioEngine.setTrackSampleRateReduction(id, value),
-  swing: null,
-  swingDivision: null,
-  offset: null,
-}
-
-function applyTrackParameter<Name extends TrackParameterName>(track: Track, name: Name): void {
-  const parameters: TrackParameters = track
-  engineSetters[name]?.(track.id, parameters[name])
-}
+// Keeps the sound in sync: every change to the groovebox reaches the engine through here,
+// so functions that change the state don't have to tell the engine about it.
+watch(
+  () => ({
+    tempo: persistedState.value.tempo,
+    compression: persistedState.value.compression,
+    tracks: persistedState.value.tracks,
+    soloedTrackIds: runtimeState.value.soloedTrackIds,
+  }),
+  (audibleState) => audioEngine.update(audibleState),
+  { deep: true, immediate: true, flush: 'sync' },
+)
 
 export function useGroovebox() {
   function selectTrack(index: number) {
@@ -91,11 +73,8 @@ export function useGroovebox() {
     }
   }
 
-  async function resetAllTracks(): Promise<void> {
-    scheduler.stop()
-    await audioEngine.close()
-
-    samplesLoaded = false
+  function resetAllTracks(): void {
+    stop()
 
     persistedState.value = createGroovebox()
     runtimeState.value = {
@@ -113,42 +92,20 @@ export function useGroovebox() {
     }
   }
 
-  async function loadSamples(): Promise<void> {
-    if (samplesLoaded) return
-
-    const definitions = persistedState.value.tracks
-      .filter((track) => track.sampleUrl)
-      .map((track) => ({ id: track.id, url: track.sampleUrl }))
-
-    await audioEngine.loadSamples(definitions)
-
-    // Delay times are derived from the tempo, so it has to be set before the tracks
-    audioEngine.setBpm(persistedState.value.tempo)
-    audioEngine.setCompressor(persistedState.value.compression)
-
-    for (const track of persistedState.value.tracks) {
-      if (track.sampleUrl) {
-        for (const name of Object.keys(engineSetters) as TrackParameterName[]) {
-          applyTrackParameter(track, name)
-        }
-      }
-    }
-
-    samplesLoaded = true
-  }
-
   async function play(): Promise<void> {
     if (runtimeState.value.isPlaying) return
 
-    await audioEngine.resume()
-    await loadSamples()
-    _syncAudibleTracks()
-
     runtimeState.value.isPlaying = true
-    scheduler.start()
+
+    try {
+      if (await audioEngine.start()) scheduler.start()
+    } catch (error) {
+      runtimeState.value.isPlaying = false
+      throw error
+    }
   }
 
-  async function stop(): Promise<void> {
+  function stop(): void {
     scheduler.stop()
     audioEngine.stop()
     runtimeState.value.isPlaying = false
@@ -168,13 +125,11 @@ export function useGroovebox() {
 
     const parameters: TrackParameters = track
     parameters[name] = toAllowedValue(TRACK_PARAMETERS[name], value) as TrackParameters[Name]
-    applyTrackParameter(track, name)
   }
 
   function setCompressionParameter(name: CompressionParameterName, value: number): void {
     const { compression } = persistedState.value
     compression[name] = toAllowedValue(COMPRESSION_PARAMETERS[name], value)
-    audioEngine.setCompressor(compression)
   }
 
   function setTrackChokeGroup(id: string, chokeGroup: ChokeGroup): void {
@@ -186,11 +141,6 @@ export function useGroovebox() {
 
   function setBpm(bpm: number): void {
     persistedState.value.tempo = Math.min(240, Math.max(40, Math.round(bpm)))
-    audioEngine.setBpm(persistedState.value.tempo)
-
-    for (const track of persistedState.value.tracks) {
-      applyTrackParameter(track, 'delayDivision')
-    }
   }
 
   function toggleMute(id: string): void {
@@ -198,15 +148,12 @@ export function useGroovebox() {
     if (track) {
       track.muted = !track.muted
     }
-    _syncAudibleTracks()
   }
 
   function toggleSolo(id: string): void {
     const soloedTrack = runtimeState.value.soloedTrackIds.find((track) => track === id)
 
     runtimeState.value.soloedTrackIds = soloedTrack ? [] : [id]
-
-    _syncAudibleTracks()
   }
 
   function isTrackSoloed(id: string): boolean {
@@ -224,18 +171,6 @@ export function useGroovebox() {
     }
   }
 
-  function _syncAudibleTracks(): void {
-    for (const track of persistedState.value.tracks) {
-      audioEngine.setTrackMute(track.id, !_isTrackAudible(track))
-    }
-  }
-
-  function _isTrackAudible(track: Track): boolean {
-    const soloedIds = runtimeState.value.soloedTrackIds
-
-    return soloedIds.length > 0 ? soloedIds.includes(track.id) : !track.muted
-  }
-
   return {
     state,
     selectTrack,
@@ -243,7 +178,6 @@ export function useGroovebox() {
     clearTrackSequence,
     resetAllTracks,
     resetTrackVelocities,
-    loadSamples,
     play,
     stop,
     setTrackParameter,

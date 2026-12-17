@@ -1,83 +1,70 @@
 import type { ChokeGroup } from '@/domain/choke-groups.enum.ts'
-import type { TimeDivision } from '@/domain/time-division.interface.ts'
-import { TRACK_PARAMETERS, type Compression } from '@/domain/sound-parameters.ts'
+import type { GrooveBoxState } from '@/domain/groovebox-state.interface.ts'
+import {
+  COMPRESSION_PARAMETERS,
+  type Compression,
+  type CompressionParameterName,
+} from '@/domain/sound-parameters.ts'
+import type { Track } from '@/domain/track.interface.ts'
+import { glide, TrackChannel, type Voice } from '@/audio/TrackChannel.ts'
 import bitcrusherUrl from '@/audio/Bitcrusher.ts?worker&url'
 
-interface SampleDefinition {
-  id: string
-  url: string
-}
+/** The part of the groovebox that determines what you hear. */
+export type AudibleState = Pick<
+  GrooveBoxState,
+  'tempo' | 'compression' | 'tracks' | 'soloedTrackIds'
+>
 
-interface ActiveVoice {
-  source: AudioBufferSourceNode
-  gain: GainNode
+/** Everything that lives as long as the audio context. */
+interface Output {
+  context: AudioContext
+  master: GainNode
+  compressor: DynamicsCompressorNode
+  reverbImpulse: AudioBuffer
 }
 
 class AudioEngine {
-  private bpm: number = 90
-  private context: AudioContext | null = null
-  private masterGain: GainNode | null = null
-  private reverbImpulse: AudioBuffer | null = null
-  private bitcrusherLoaded: boolean = false
-  private compressor: DynamicsCompressorNode | null = null
+  private output: Output | null = null
+  private state: AudibleState | null = null
+  private startAttempt = 0
 
-  private readonly buffers = new Map<string, AudioBuffer>()
-  private readonly trackGains = new Map<string, GainNode>()
-  private readonly trackPanners = new Map<string, StereoPannerNode>()
-  private readonly trackMuteGains = new Map<string, GainNode>()
-  private readonly trackFilters = new Map<string, BiquadFilterNode>()
-  private readonly trackDistortions = new Map<string, WaveShaperNode>()
-  private readonly trackDryGains = new Map<string, GainNode>()
-  private readonly trackWetGains = new Map<string, GainNode>()
-  private readonly trackBitcrushers = new Map<string, AudioWorkletNode>()
+  private readonly loads = new Map<string, Promise<void>>()
+  private readonly samples = new Map<string, AudioBuffer>()
+  private readonly channels = new Map<string, TrackChannel>()
+  private readonly chokeVoices = new Map<ChokeGroup, Voice>()
+  private readonly appliedCompression: Partial<Compression> = {}
 
-  private readonly trackDelaySends = new Map<string, GainNode>()
-  private readonly trackDelayFeedbacks = new Map<string, GainNode>()
-  private readonly trackDelays = new Map<string, DelayNode>()
+  /** Makes the sound match the groovebox. Safe to call at any time, also before `start`. */
+  update(state: AudibleState): void {
+    this.state = state
+    // Browsers only allow audio after a click, so `start` is what creates the output
+    if (!this.output) return
 
-  private readonly trackVoices = new Map<string, ActiveVoice>()
-  private readonly chokeVoices = new Map<string, ActiveVoice>()
-
-  private getContext(): AudioContext {
-    if (!this.context) {
-      this.context = new AudioContext()
-
-      this.masterGain = this.context.createGain()
-      this.compressor = this.context.createDynamicsCompressor()
-      this.masterGain.connect(this.compressor)
-      this.compressor.connect(this.context.destination)
-    }
-
-    return this.context
+    this.updateCompressor(this.output, state.compression)
+    this.updateChannels(this.output, state)
   }
 
-  async resume(): Promise<void> {
-    const context = this.getContext()
+  /** Gets ready to play. Returns false if `stop` was called before it was ready. */
+  async start(): Promise<boolean> {
+    const attempt = ++this.startAttempt
+    const { context } = this.getOutput()
 
-    if (context.state === 'suspended') {
-      await context.resume()
-    }
+    if (context.state === 'suspended') await context.resume()
+    await this.load(context)
+
+    if (attempt !== this.startAttempt) return false
+
+    if (this.state) this.update(this.state)
+    return true
   }
 
-  async loadSamples(samples: SampleDefinition[]): Promise<void> {
-    const context = this.getContext()
+  /** Stops all samples and cancels a `start` that is not ready yet. Echoes and reverb ring out. */
+  stop(): void {
+    this.startAttempt++
 
-    await this.loadBitcrusher()
-    await Promise.all(
-      samples.map(async ({ id, url }) => {
-        const response = await fetch(url)
-
-        if (!response.ok) {
-          throw new Error(`Could not load sample "${id}" from "${url}"`)
-        }
-
-        const data = await response.arrayBuffer()
-        const buffer = await context.decodeAudioData(data)
-
-        this.buffers.set(id, buffer)
-        this.createTrack(id)
-      }),
-    )
+    for (const channel of this.channels.values()) {
+      channel.voice?.release(this.currentTime)
+    }
   }
 
   playSample(
@@ -88,414 +75,133 @@ class AudioEngine {
     pitch: number,
     decay: number,
   ): void {
-    const context = this.getContext()
-    const buffer = this.buffers.get(id)
-    const bitcrusher = this.trackBitcrushers.get(id)
+    const channel = this.channels.get(id)
 
-    if (!buffer || !bitcrusher) {
-      throw new Error(`Could not load sample "${id}"`)
+    if (!channel) {
+      throw new Error(`Track "${id}" is not ready to play`)
     }
 
-    const voicesToRelease = new Set<ActiveVoice>()
-    const trackVoice = this.trackVoices.get(id)
-    if (trackVoice) voicesToRelease.add(trackVoice)
+    const choked = this.chokeVoices.get(chokeGroup)
+    // A channel already releases its own previous voice
+    if (choked !== channel.voice) choked?.release(time)
 
-    const startTime = time ?? context.currentTime
-
-    if (chokeGroup) {
-      const chokeVoice = this.chokeVoices.get(chokeGroup.toString())
-      if (chokeVoice) voicesToRelease.add(chokeVoice)
-    }
-
-    for (const voice of voicesToRelease) {
-      this.releaseVoice(voice, startTime)
-    }
-
-    const source = context.createBufferSource()
-    source.buffer = buffer
-
-    const voiceGain = context.createGain()
-    const attack = 0.002
-    const safeVelocity = Math.min(1, Math.max(0, velocity))
-    voiceGain.gain.setValueAtTime(0, startTime)
-    voiceGain.gain.linearRampToValueAtTime(safeVelocity, startTime + attack)
-    voiceGain.connect(bitcrusher)
-
-    source.playbackRate.setValueAtTime(Math.pow(2, pitch / 12), startTime)
-
-    source.connect(voiceGain)
-
-    const voice: ActiveVoice = { source, gain: voiceGain }
-
-    if (chokeGroup) {
-      this.chokeVoices.set(chokeGroup.toString(), voice)
-      source.addEventListener('ended', () => {
-        if (this.chokeVoices.get(chokeGroup.toString())?.source === source) {
-          this.chokeVoices.delete(chokeGroup.toString())
-        }
-      })
-    }
-
-    this.trackVoices.set(id, voice)
-
-    source.start(startTime)
-
-    if (decay < TRACK_PARAMETERS.decay.max) {
-      const decayEnd = startTime + decay / 1000
-      const attackEnd = startTime + attack
-
-      voiceGain.gain.exponentialRampToValueAtTime(0.0001, Math.max(decayEnd, attackEnd + 0.001))
-
-      source.stop(Math.max(decayEnd, attackEnd + 0.001))
-    }
-  }
-
-  setBpm(bpm: number): void {
-    this.bpm = bpm
-  }
-
-  setTrackVolume(id: string, volume: number): void {
-    const context = this.getContext()
-    const gain = this.trackGains.get(id)
-
-    if (!gain) {
-      console.warn(`Could not load gain for track "${id}".`)
-      return
-    }
-
-    gain.gain.cancelScheduledValues(context.currentTime)
-    gain.gain.setTargetAtTime(volume, context.currentTime, 0.01)
-  }
-
-  setTrackPan(id: string, pan: number): void {
-    const context = this.getContext()
-    const panner = this.trackPanners.get(id)
-
-    if (!panner) {
-      console.warn(`Could not load pan for track "${id}".`)
-      return
-    }
-
-    panner.pan.cancelScheduledValues(context.currentTime)
-    panner.pan.setTargetAtTime(pan, context.currentTime, 0.01)
-  }
-
-  setTrackMute(id: string, mute: boolean): void {
-    const muteGain = this.trackMuteGains.get(id)
-
-    if (!muteGain) return
-
-    muteGain.gain.value = mute ? 0 : 1
-  }
-
-  setTrackFilter(id: string, frequency: number): void {
-    const context = this.getContext()
-    const filter = this.trackFilters.get(id)
-
-    if (!filter) return
-
-    const safeFrequency = Math.min(context.sampleRate / 2, frequency)
-
-    filter.frequency.cancelScheduledValues(context.currentTime)
-    filter.frequency.setTargetAtTime(safeFrequency, context.currentTime, 0.01)
-  }
-
-  setTrackDistortion(id: string, amount: number): void {
-    const distortion = this.trackDistortions.get(id)
-
-    if (!distortion) return
-
-    distortion.curve = this.createDistortionCurve(amount)
-  }
-
-  setTrackReverb(id: string, amount: number): void {
-    const context = this.getContext()
-    const dryGain = this.trackDryGains.get(id)
-    const wetGain = this.trackWetGains.get(id)
-
-    if (!dryGain || !wetGain) return
-
-    const { dry, wet } = this.getWetDryMix(amount)
-
-    dryGain.gain.cancelScheduledValues(context.currentTime)
-    wetGain.gain.cancelScheduledValues(context.currentTime)
-
-    dryGain.gain.setTargetAtTime(dry, context.currentTime, 0.01)
-    wetGain.gain.setTargetAtTime(wet, context.currentTime, 0.01)
-  }
-
-  setTrackDelay(id: string, delayAmount: number): void {
-    const context = this.getContext()
-    const send = this.trackDelaySends.get(id)
-
-    if (!send) return
-
-    send.gain.cancelScheduledValues(context.currentTime)
-    send.gain.setTargetAtTime(delayAmount, context.currentTime, 0.01)
-  }
-
-  setTrackDelayFeedback(id: string, amount: number): void {
-    const context = this.getContext()
-    const delay = this.trackDelayFeedbacks.get(id)
-
-    if (!delay) return
-
-    delay.gain.cancelScheduledValues(context.currentTime)
-    delay.gain.setTargetAtTime(amount, context.currentTime, 0.01)
-  }
-
-  setTrackDelayTime(id: string, time: TimeDivision): void {
-    const context = this.getContext()
-    const delay = this.trackDelays.get(id)
-
-    if (!delay) return
-
-    const seconds = this.delayTimeInSeconds(time)
-
-    delay.delayTime.cancelScheduledValues(context.currentTime)
-    delay.delayTime.setTargetAtTime(seconds, context.currentTime, 0.01)
-  }
-
-  setTrackBitDepth(id: string, amount: number): void {
-    const context = this.getContext()
-    const bitcrusher = this.trackBitcrushers.get(id)
-    const parameter = bitcrusher?.parameters.get('bitDepth')
-
-    if (!parameter) return
-
-    parameter.cancelScheduledValues(context.currentTime)
-    parameter.setTargetAtTime(amount, context.currentTime, 0.01)
-  }
-
-  setTrackSampleRateReduction(id: string, amount: number): void {
-    const context = this.getContext()
-    const bitcrusher = this.trackBitcrushers.get(id)
-    const parameter = bitcrusher?.parameters.get('sampleRateReduction')
-
-    if (!parameter) return
-
-    parameter.cancelScheduledValues(context.currentTime)
-    parameter.setTargetAtTime(amount, context.currentTime, 0.01)
-  }
-
-  setCompressor(compression: Compression): void {
-    const context = this.getContext()
-
-    if (!this.compressor) return
-
-    this.compressor.threshold.cancelScheduledValues(context.currentTime)
-    this.compressor.ratio.cancelScheduledValues(context.currentTime)
-    this.compressor.attack.cancelScheduledValues(context.currentTime)
-    this.compressor.release.cancelScheduledValues(context.currentTime)
-
-    this.compressor.threshold.setTargetAtTime(compression.threshold, context.currentTime, 0.01)
-    this.compressor.ratio.setTargetAtTime(compression.ratio, context.currentTime, 0.01)
-    this.compressor.attack.setTargetAtTime(compression.attack, context.currentTime, 0.01)
-    this.compressor.release.setTargetAtTime(compression.release, context.currentTime, 0.01)
-  }
-
-  stop(): void {
-    for (const voice of this.trackVoices.values()) {
-      this.releaseVoice(voice, this.getContext().currentTime)
-    }
-  }
-
-  async close(): Promise<void> {
-    if (!this.context) return
-
-    await this.context.close()
-
-    this.context = null
-    this.masterGain = null
-    this.compressor = null
-    this.reverbImpulse = null
-    // Worklet modules are registered per AudioContext, so the next one must load it again
-    this.bitcrusherLoaded = false
-
-    this.buffers.clear()
-    this.trackGains.clear()
-    this.trackPanners.clear()
-    this.trackMuteGains.clear()
-    this.trackFilters.clear()
-    this.trackDistortions.clear()
-    this.trackDryGains.clear()
-    this.trackWetGains.clear()
-    this.trackBitcrushers.clear()
-    this.trackDelaySends.clear()
-    this.trackDelayFeedbacks.clear()
-    this.trackDelays.clear()
-    this.trackVoices.clear()
-    this.chokeVoices.clear()
+    const voice = channel.play(time, velocity, pitch, decay)
+    if (chokeGroup) this.chokeVoices.set(chokeGroup, voice)
   }
 
   get currentTime(): number {
-    return this.getContext().currentTime
+    return this.getOutput().context.currentTime
   }
 
-  private createTrack(id: string): void {
-    const existingGain = this.trackGains.get(id)
-    const existingPan = this.trackPanners.get(id)
+  private getOutput(): Output {
+    if (!this.output) {
+      const context = new AudioContext()
+      const master = context.createGain()
+      const compressor = context.createDynamicsCompressor()
+      master.connect(compressor)
+      compressor.connect(context.destination)
 
-    if (existingPan && existingGain) return
-
-    const context = this.getContext()
-
-    const gain = context.createGain()
-    const panner = context.createStereoPanner()
-    const muteGain = context.createGain()
-
-    const filter = context.createBiquadFilter()
-    filter.type = 'lowpass'
-    filter.frequency.value = TRACK_PARAMETERS.filter.default
-    filter.Q.value = 0.7
-
-    const distortion = context.createWaveShaper()
-    distortion.curve = this.createDistortionCurve(TRACK_PARAMETERS.distortion.default)
-    distortion.oversample = '2x'
-
-    const reverb = context.createConvolver()
-    const dryGain = context.createGain()
-    const wetGain = context.createGain()
-
-    this.reverbImpulse ??= this.createReverbImpulse()
-    reverb.buffer = this.reverbImpulse
-
-    const delaySend = context.createGain()
-    const delay = context.createDelay(4)
-    const delayFeedback = context.createGain()
-
-    delaySend.gain.value = TRACK_PARAMETERS.delay.default
-    delay.delayTime.value = this.delayTimeInSeconds(TRACK_PARAMETERS.delayDivision.default)
-    delayFeedback.gain.value = TRACK_PARAMETERS.delayFeedback.default
-
-    const preReverbMix = context.createGain()
-
-    const bitcrusher = new AudioWorkletNode(context, 'bitcrusher', {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      outputChannelCount: [2],
-    })
-
-    bitcrusher.connect(distortion)
-    distortion.connect(filter)
-    filter.connect(gain)
-    gain.connect(panner)
-    panner.connect(preReverbMix)
-
-    // Delay
-    panner.connect(delaySend)
-    delaySend.connect(delay)
-    delay.connect(preReverbMix)
-    delay.connect(delayFeedback)
-    delayFeedback.connect(delay)
-
-    // Reverb
-    preReverbMix.connect(dryGain)
-    dryGain.connect(muteGain)
-    preReverbMix.connect(wetGain)
-    wetGain.connect(reverb)
-    reverb.connect(muteGain)
-
-    muteGain.connect(this.masterGain!)
-
-    muteGain.gain.value = 1
-
-    this.trackGains.set(id, gain)
-    this.trackPanners.set(id, panner)
-    this.trackMuteGains.set(id, muteGain)
-    this.trackFilters.set(id, filter)
-    this.trackDistortions.set(id, distortion)
-    this.trackDryGains.set(id, dryGain)
-    this.trackWetGains.set(id, wetGain)
-    this.trackDelaySends.set(id, delaySend)
-    this.trackDelays.set(id, delay)
-    this.trackDelayFeedbacks.set(id, delayFeedback)
-    this.trackBitcrushers.set(id, bitcrusher)
-  }
-
-  private createDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
-    const sampleCount = 2048
-    const curve = new Float32Array(sampleCount)
-
-    const drive = 1 + amount * 33
-    const normalization = Math.tanh(drive)
-
-    for (let i = 0; i < sampleCount; i++) {
-      const input = (i / (sampleCount - 1)) * 2 - 1
-      const distorted = Math.tanh(input * drive) / normalization
-      curve[i] = input + (distorted - input) * amount
+      this.output = { context, master, compressor, reverbImpulse: createReverbImpulse(context) }
     }
 
-    return curve
+    return this.output
   }
 
-  private releaseVoice(voice: ActiveVoice, stopTime: number): void {
-    const context = this.getContext()
+  private updateCompressor({ context, compressor }: Output, compression: Compression): void {
+    for (const name of Object.keys(COMPRESSION_PARAMETERS) as CompressionParameterName[]) {
+      if (this.appliedCompression[name] === compression[name]) continue
 
-    const releaseDuration = 0.005
-    const releaseStart = Math.max(context.currentTime, stopTime - releaseDuration)
-
-    const gain = voice.gain.gain
-    const currentValue = gain.value
-
-    gain.cancelScheduledValues(releaseStart)
-    gain.setValueAtTime(currentValue, releaseStart)
-    gain.linearRampToValueAtTime(0, stopTime)
-
-    voice.source.stop(stopTime)
+      this.appliedCompression[name] = compression[name]
+      glide(compressor[name], compression[name], context.currentTime)
+    }
   }
 
-  private createReverbImpulse(): AudioBuffer {
-    const context = this.getContext()
-    const duration = 2
-    const sampleCount = Math.floor(context.sampleRate * duration)
-    const impulse = context.createBuffer(2, sampleCount, context.sampleRate)
+  private updateChannels(
+    { context, master, reverbImpulse }: Output,
+    { tracks, tempo, soloedTrackIds }: AudibleState,
+  ): void {
+    const trackIds = new Set(tracks.map((track) => track.id))
+    for (const [id, channel] of this.channels) {
+      if (trackIds.has(id)) continue
 
-    for (let channel = 0; channel < impulse.numberOfChannels; channel++) {
-      const samples = impulse.getChannelData(channel)
+      channel.remove()
+      this.channels.delete(id)
+    }
 
-      for (let index = 0; index < sampleCount; index++) {
-        const progress = index / sampleCount
-        const envelope = Math.pow(1 - progress, 2.5)
-        samples[index] = (Math.random() * 2 - 1) * envelope
+    for (const track of tracks) {
+      let channel = this.channels.get(track.id)
+
+      if (!channel) {
+        const sample = this.samples.get(track.sampleUrl)
+        if (!sample) continue
+
+        channel = new TrackChannel(context, sample, reverbImpulse, master)
+        this.channels.set(track.id, channel)
       }
-    }
 
-    return impulse
-  }
-
-  private getWetDryMix(amount: number): { wet: number; dry: number } {
-    const angle = amount * Math.PI * 0.5
-
-    return {
-      dry: 1,
-      wet: Math.sin(angle),
+      channel.update(track, tempo, isAudible(track, soloedTrackIds))
     }
   }
 
-  private delayTimeInSeconds(division: TimeDivision): number {
-    const quarterNote = 60 / this.bpm
+  private async load(context: AudioContext): Promise<void> {
+    // Channels are created as soon as their sample is there, and they need the crusher
+    await this.loadOnce(bitcrusherUrl, () => context.audioWorklet.addModule(bitcrusherUrl))
 
-    switch (division) {
-      case '1/4':
-        return quarterNote
-      case '1/8':
-        return quarterNote / 2
-      case '1/8T':
-        return quarterNote / 3
-      case '1/16':
-        return quarterNote / 4
+    const urls = (this.state?.tracks ?? []).map((track) => track.sampleUrl).filter(Boolean)
+    await Promise.all(
+      urls.map((url) =>
+        this.loadOnce(url, async () => {
+          this.samples.set(url, await fetchSample(context, url))
+        }),
+      ),
+    )
+  }
+
+  private loadOnce(url: string, load: () => Promise<void>): Promise<void> {
+    const existing = this.loads.get(url)
+    if (existing) return existing
+
+    const loading = load().catch((error: unknown) => {
+      // Try again on the next start
+      this.loads.delete(url)
+      throw error
+    })
+    this.loads.set(url, loading)
+
+    return loading
+  }
+}
+
+function isAudible(track: Track, soloedTrackIds: string[]): boolean {
+  return soloedTrackIds.length > 0 ? soloedTrackIds.includes(track.id) : !track.muted
+}
+
+async function fetchSample(context: AudioContext, url: string): Promise<AudioBuffer> {
+  const response = await fetch(url)
+
+  if (!response.ok) {
+    throw new Error(`Could not load sample from "${url}"`)
+  }
+
+  return context.decodeAudioData(await response.arrayBuffer())
+}
+
+function createReverbImpulse(context: AudioContext): AudioBuffer {
+  const duration = 2
+  const sampleCount = Math.floor(context.sampleRate * duration)
+  const impulse = context.createBuffer(2, sampleCount, context.sampleRate)
+
+  for (let channel = 0; channel < impulse.numberOfChannels; channel++) {
+    const samples = impulse.getChannelData(channel)
+
+    for (let index = 0; index < sampleCount; index++) {
+      const progress = index / sampleCount
+      const envelope = Math.pow(1 - progress, 2.5)
+      samples[index] = (Math.random() * 2 - 1) * envelope
     }
   }
 
-  private async loadBitcrusher(): Promise<void> {
-    if (this.bitcrusherLoaded) return
-
-    const context = this.getContext()
-
-    await context.audioWorklet.addModule(bitcrusherUrl)
-    this.bitcrusherLoaded = true
-  }
+  return impulse
 }
 
 export const audioEngine = new AudioEngine()

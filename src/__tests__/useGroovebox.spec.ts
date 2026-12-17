@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGroovebox } from '@/domain/create.ts'
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
-import { FakeAudioContext, installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
+import { FakeAudioContext, installFakeStorage, installFakeWebAudio, isHeard } from './fakeWebAudio'
 
 type Groovebox = ReturnType<(typeof import('@/composables/useGroovebox.ts'))['useGroovebox']>
 
@@ -27,8 +27,8 @@ beforeEach(() => {
   installFakeStorage()
 })
 
-afterEach(async () => {
-  await groovebox?.stop()
+afterEach(() => {
+  groovebox?.stop()
   groovebox = undefined
   vi.useRealTimers()
   vi.unstubAllGlobals()
@@ -146,14 +146,124 @@ describe('Clear All', () => {
     groovebox = await openWith(savedGroovebox((saved) => (saved.tempo = 120)))
     await groovebox.play()
 
-    await groovebox.resetAllTracks()
+    groovebox.resetAllTracks()
     expect(groovebox.state.value).toMatchObject({ tempo: 90, isPlaying: false })
 
     groovebox.toggleStep(groovebox.state.value.tracks[0]!.id, 0)
     await groovebox.play()
 
-    expect(FakeAudioContext.instances).toHaveLength(2)
+    const { crushers, sources, delays } = FakeAudioContext.current
+    expect(sources).toHaveLength(1)
+    expect(isHeard(sources[0]!)).toBe(true)
+    expect(delays[delays.length - 1]!.delayTime.value).toBeCloseTo(60 / 90)
+    expect(crushers).toHaveLength(12)
+  })
+
+  it('silences and shuts down the old channels without loading samples again', async () => {
+    groovebox = await openWith(savedGroovebox())
+    await groovebox.play()
+    const oldCrushers = [...FakeAudioContext.current.crushers]
+    expect(oldCrushers.every((crusher) => isHeard(crusher))).toBe(true)
+
+    groovebox.resetAllTracks()
+    await groovebox.play()
+
+    expect(oldCrushers.some((crusher) => isHeard(crusher))).toBe(false)
+    expect(oldCrushers.every((crusher) => crusher.stopped)).toBe(true)
+    expect(fetch).toHaveBeenCalledTimes(6)
+    expect(FakeAudioContext.instances).toHaveLength(1)
+  })
+})
+
+describe('mute and solo', () => {
+  async function openAndListen(change?: (saved: PersistedState) => void) {
+    groovebox = await openWith(savedGroovebox(change))
+    await groovebox.play()
+    const ids = groovebox.state.value.tracks.map(({ id }) => id)
+    const heard = () => FakeAudioContext.current.crushers.map((crusher) => isHeard(crusher))
+    return { groovebox, ids, heard }
+  }
+
+  it('applies a saved mute on play', async () => {
+    const { heard } = await openAndListen((saved) => (saved.tracks[1]!.muted = true))
+    expect(heard()).toEqual([true, false, true, true, true, true])
+  })
+
+  it('lets only the soloed track through, even if it is muted', async () => {
+    const { groovebox, ids, heard } = await openAndListen()
+    groovebox.toggleMute(ids[0]!)
+    expect(heard()).toEqual([false, true, true, true, true, true])
+
+    groovebox.toggleSolo(ids[0]!)
+    expect(heard()).toEqual([true, false, false, false, false, false])
+
+    groovebox.toggleSolo(ids[0]!)
+    expect(heard()).toEqual([false, true, true, true, true, true])
+  })
+})
+
+describe('while samples are loading', () => {
+  /** Opens a groovebox with an active step, and holds its samples back until `finish`. */
+  async function openWithSlowSamples() {
+    let finish!: () => void
+    const ready = new Promise<void>((resolve) => (finish = resolve))
+    const respond = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (...args) => {
+      await ready
+      return respond(...args)
+    })
+    groovebox = await openWith(savedGroovebox(({ tracks }) => (tracks[0]!.steps[0]!.active = true)))
+    return { groovebox, finish }
+  }
+
+  it('lights Play straight away and ignores a second press', async () => {
+    const { groovebox, finish } = await openWithSlowSamples()
+    const playing = groovebox.play()
+    expect(groovebox.state.value.isPlaying).toBe(true)
+
+    await groovebox.play()
+    expect(FakeAudioContext.current.sources).toHaveLength(0)
+
+    finish()
+    await playing
     expect(FakeAudioContext.current.sources).toHaveLength(1)
-    expect(FakeAudioContext.current.delays[0]!.delayTime.value).toBeCloseTo(60 / 90)
+  })
+
+  it.each(['stop', 'resetAllTracks'] as const)('%s cancels Play', async (cancel) => {
+    const { groovebox, finish } = await openWithSlowSamples()
+    const playing = groovebox.play()
+
+    groovebox[cancel]()
+    finish()
+    await playing
+    vi.advanceTimersByTime(100)
+
+    expect(groovebox.state.value.isPlaying).toBe(false)
+    expect(FakeAudioContext.current.sources).toHaveLength(0)
+  })
+
+  it('plays once when Play is pressed again after Stop', async () => {
+    const { groovebox, finish } = await openWithSlowSamples()
+    const first = groovebox.play()
+    groovebox.stop()
+    const second = groovebox.play()
+
+    finish()
+    await Promise.all([first, second])
+
+    expect(groovebox.state.value.isPlaying).toBe(true)
+    expect(FakeAudioContext.current.sources).toHaveLength(1)
+    expect(fetch).toHaveBeenCalledTimes(6)
+  })
+
+  it('turns Play off when loading fails, and can try again', async () => {
+    groovebox = await openWith(savedGroovebox())
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'))
+
+    await expect(groovebox.play()).rejects.toThrow('offline')
+    expect(groovebox.state.value.isPlaying).toBe(false)
+
+    await groovebox.play()
+    expect(groovebox.state.value.isPlaying).toBe(true)
   })
 })

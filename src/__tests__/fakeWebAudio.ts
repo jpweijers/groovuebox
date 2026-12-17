@@ -24,10 +24,22 @@ export class FakeNode {
   connect(target: FakeNode) {
     this.outputs.push(target)
   }
+  disconnect() {
+    this.outputs.length = 0
+  }
 }
 
 export class FakeGain extends FakeNode {
   readonly gain = new FakeParam(1)
+}
+
+/** Whether sound from this node can reach the speakers. */
+export function isHeard(node: FakeNode, visited = new Set<FakeNode>()): boolean {
+  if (node.kind === 'destination') return true
+  if (visited.has(node) || (node instanceof FakeGain && node.gain.value === 0)) return false
+
+  visited.add(node)
+  return node.outputs.some((output) => isHeard(output, visited))
 }
 
 export class FakeDelay extends FakeNode {
@@ -61,6 +73,12 @@ class FakeCompressor extends FakeNode {
 }
 
 class FakeWorkletNode extends FakeNode {
+  stopped = false
+  readonly port = {
+    postMessage: () => {
+      this.stopped = true
+    },
+  }
   readonly parameters = new Map([
     ['bitDepth', new FakeParam(16)],
     ['sampleRateReduction', new FakeParam(1)],
@@ -143,7 +161,10 @@ export function installFakeWebAudio(): void {
   FakeAudioContext.instances = []
   vi.stubGlobal('AudioContext', FakeAudioContext)
   vi.stubGlobal('AudioWorkletNode', FakeWorkletNode)
-  vi.stubGlobal('fetch', async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) }))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) })),
+  )
 }
 
 export function installFakeStorage(): void {
