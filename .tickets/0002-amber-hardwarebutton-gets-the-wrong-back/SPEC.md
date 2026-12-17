@@ -21,4 +21,4 @@
 
 ## Steps
 
-- [ ] **1.** In `src/components/Hardware/HardwareButton.vue:94`, rename `.backlight-orange` to `.backlight-amber`. No new test. (check: `! grep -rn "backlight-orange" src && grep -A1 "^\.backlight-amber {" src/components/Hardware/HardwareButton.vue | grep "var(--light-amber)" && pnpm check`)
+- [x] **1.** In `src/components/Hardware/HardwareButton.vue:94`, rename `.backlight-orange` to `.backlight-amber`. No new test. (check: `! grep -rn "backlight-orange" src && grep -A1 "^\.backlight-amber {" src/components/Hardware/HardwareButton.vue | grep "var(--light-amber)" && pnpm check`)

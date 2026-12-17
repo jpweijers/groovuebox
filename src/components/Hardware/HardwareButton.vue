@@ -91,7 +91,7 @@ withDefaults(defineProps<{ active?: boolean; color?: BacklightColor }>(), {
     0 0 12px color-mix(in srgb, var(--backlight-color) 18%, transparent);
 }
 
-.backlight-orange {
+.backlight-amber {
   --backlight-color: var(--light-amber);
 }
 
