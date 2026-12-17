@@ -322,16 +322,28 @@ class AudioEngine {
 
     this.context = null
     this.masterGain = null
+    this.compressor = null
+    this.reverbImpulse = null
+    // Worklet modules are registered per AudioContext, so the next one must load it again
+    this.bitcrusherLoaded = false
+
     this.buffers.clear()
     this.trackGains.clear()
     this.trackPanners.clear()
     this.trackMuteGains.clear()
-    this.trackSources.clear()
-    this.chokeSources.clear()
+    this.trackFilters.clear()
+    this.trackDistortions.clear()
     this.trackDryGains.clear()
     this.trackWetGains.clear()
     this.trackReverbs.clear()
     this.trackBitcrushers.clear()
+    this.trackDelaySends.clear()
+    this.trackDelayFeedbacks.clear()
+    this.trackDelays.clear()
+    this.trackSources.clear()
+    this.trackVoices.clear()
+    this.chokeSources.clear()
+    this.chokeVoices.clear()
   }
 
   get currentTime(): number {
