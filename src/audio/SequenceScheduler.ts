@@ -12,7 +12,7 @@ type SchedulerOptions = {
   onStep: (step: number) => void
 }
 
-export class SequencerScheduler {
+export class SequenceScheduler {
   private timer: ReturnType<typeof setInterval> | null = null
   private nextStep = 0
   private nextStepTime = 0

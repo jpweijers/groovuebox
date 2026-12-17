@@ -5,7 +5,7 @@ import type {
   PersistedState,
   RuntimeState,
 } from '@/domain/groovebox-state.interface.ts'
-import { SequencerScheduler } from '@/audio/SequenceScheduler.ts'
+import { SequenceScheduler } from '@/audio/SequenceScheduler.ts'
 import { audioEngine } from '@/audio/AudioEngine.ts'
 import {
   COMPRESSION_PARAMETERS,
@@ -35,7 +35,7 @@ const selectedTrack = computed<Track>(
   () => persistedState.value.tracks[persistedState.value.selectedTrack]!,
 )
 
-const scheduler = new SequencerScheduler({
+const scheduler = new SequenceScheduler({
   getTempo: () => persistedState.value.tempo,
   getTracks: () => persistedState.value.tracks,
   onStep: (step: number) => {

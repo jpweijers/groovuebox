@@ -24,4 +24,4 @@ The scheduler class has the same name as its file: `src/audio/SequenceScheduler.
 
 ## Steps
 
-- [ ] **1.** Rename the class `SequencerScheduler` to `SequenceScheduler` in `src/audio/SequenceScheduler.ts`, and update its uses in `src/composables/useGroovebox.ts` and `src/__tests__/SequenceScheduler.spec.ts`, including the `describe` title. (check: `! git grep -n "SequencerScheduler" -- src && pnpm check && pnpm build`)
+- [x] **1.** Rename the class `SequencerScheduler` to `SequenceScheduler` in `src/audio/SequenceScheduler.ts`, and update its uses in `src/composables/useGroovebox.ts` and `src/__tests__/SequenceScheduler.spec.ts`, including the `describe` title. (check: `! git grep -n "SequencerScheduler" -- src && pnpm check && pnpm build`)

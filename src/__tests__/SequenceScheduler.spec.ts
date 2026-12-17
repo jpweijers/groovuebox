@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { audioEngine } from '@/audio/AudioEngine'
-import { SequencerScheduler } from '@/audio/SequenceScheduler'
+import { SequenceScheduler } from '@/audio/SequenceScheduler'
 import { createGroovebox } from '@/domain/create.ts'
 import type { Track } from '@/domain/track.interface.ts'
 
@@ -9,7 +9,7 @@ const STEP = 60 / TEMPO / 4
 
 let now: number
 let hits: { requestedAt: number; time: number }[]
-let scheduler: SequencerScheduler
+let scheduler: SequenceScheduler
 let onStep: ReturnType<typeof vi.fn<(step: number) => void>>
 
 beforeEach(() => {
@@ -33,7 +33,7 @@ function play(settings: Partial<Track>, activeSteps: number[], seconds = 1.9) {
   const track: Track = { ...createGroovebox().tracks[0]!, ...settings }
   for (const step of activeSteps) track.steps[step]!.active = true
 
-  scheduler = new SequencerScheduler({ getTempo: () => TEMPO, getTracks: () => [track], onStep })
+  scheduler = new SequenceScheduler({ getTempo: () => TEMPO, getTracks: () => [track], onStep })
   scheduler.start()
   advance(seconds)
 }
@@ -52,7 +52,7 @@ function gaps(): number[] {
 
 const ALL_STEPS = Array.from({ length: 16 }, (_, step) => step)
 
-describe('SequencerScheduler', () => {
+describe('SequenceScheduler', () => {
   it('spaces straight steps evenly', () => {
     play({}, [0, 1, 2, 4])
     expect(gaps()).toEqual([1, 1, 2])
