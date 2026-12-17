@@ -100,16 +100,12 @@ describe('SequencerScheduler', () => {
       { swing: 75, offset: 0 },
       { swing: 25, offset: 0 },
       { swing: 25, offset: -100 },
+      { swing: 70, offset: -100 },
+      { swing: 75, offset: -50 },
+      { swing: 25, offset: 100 },
     ])('swing $swing, offset $offset ms', (settings) => {
       play(settings, ALL_STEPS)
       expect(hits.length).toBeGreaterThan(10)
-      expect(lateHits()).toEqual([])
-    })
-
-    // Known bug: swing and a negative offset cancel out in getMaximumEarlyOffset.
-    // Vitest reports this test once the bug is fixed; change it to a normal `it` then.
-    it.fails('swing 70, offset -100 ms', () => {
-      play({ swing: 70, offset: -100 }, ALL_STEPS)
       expect(lateHits()).toEqual([])
     })
   })

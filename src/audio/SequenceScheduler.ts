@@ -169,9 +169,10 @@ export class SequencerScheduler {
       const trackOffset = this.calculateTrackOffset(track)
       const swingOffset = this.calculateSwingOffset(track)
 
-      maximumEarlyOffset = Math.max(maximumEarlyOffset, Math.abs(trackOffset + swingOffset))
+      // Only some steps swing, so the earliest hit can be either a straight or a swung one
+      maximumEarlyOffset = Math.max(maximumEarlyOffset, -trackOffset, -(trackOffset + swingOffset))
     }
 
-    return Math.max(0, maximumEarlyOffset)
+    return maximumEarlyOffset
   }
 }
