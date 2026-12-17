@@ -24,21 +24,17 @@ class AudioEngine {
 
   private readonly buffers = new Map<string, AudioBuffer>()
   private readonly trackGains = new Map<string, GainNode>()
-  private readonly chokeSources = new Map<string, AudioBufferSourceNode>()
   private readonly trackPanners = new Map<string, StereoPannerNode>()
   private readonly trackMuteGains = new Map<string, GainNode>()
   private readonly trackFilters = new Map<string, BiquadFilterNode>()
   private readonly trackDistortions = new Map<string, WaveShaperNode>()
   private readonly trackDryGains = new Map<string, GainNode>()
   private readonly trackWetGains = new Map<string, GainNode>()
-  private readonly trackReverbs = new Map<string, ConvolverNode>()
   private readonly trackBitcrushers = new Map<string, AudioWorkletNode>()
 
   private readonly trackDelaySends = new Map<string, GainNode>()
   private readonly trackDelayFeedbacks = new Map<string, GainNode>()
   private readonly trackDelays = new Map<string, DelayNode>()
-
-  private readonly trackSources = new Map<string, AudioBufferSourceNode>()
 
   private readonly trackVoices = new Map<string, ActiveVoice>()
   private readonly chokeVoices = new Map<string, ActiveVoice>()
@@ -336,14 +332,11 @@ class AudioEngine {
     this.trackDistortions.clear()
     this.trackDryGains.clear()
     this.trackWetGains.clear()
-    this.trackReverbs.clear()
     this.trackBitcrushers.clear()
     this.trackDelaySends.clear()
     this.trackDelayFeedbacks.clear()
     this.trackDelays.clear()
-    this.trackSources.clear()
     this.trackVoices.clear()
-    this.chokeSources.clear()
     this.chokeVoices.clear()
   }
 
@@ -359,7 +352,6 @@ class AudioEngine {
 
     const context = this.getContext()
 
-    const velocityGain = context.createGain()
     const gain = context.createGain()
     const panner = context.createStereoPanner()
     const muteGain = context.createGain()
@@ -396,7 +388,6 @@ class AudioEngine {
       outputChannelCount: [2],
     })
 
-    velocityGain.connect(bitcrusher)
     bitcrusher.connect(distortion)
     distortion.connect(filter)
     filter.connect(gain)
@@ -428,7 +419,6 @@ class AudioEngine {
     this.trackDistortions.set(id, distortion)
     this.trackDryGains.set(id, dryGain)
     this.trackWetGains.set(id, wetGain)
-    this.trackReverbs.set(id, reverb)
     this.trackDelaySends.set(id, delaySend)
     this.trackDelays.set(id, delay)
     this.trackDelayFeedbacks.set(id, delayFeedback)

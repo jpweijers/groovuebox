@@ -92,13 +92,6 @@ function updateDelayDivision(index: number) {
   }
 }
 
-function getTrack() {
-  if (page.value === 'compressor') {
-    return 'G'
-  }
-  return Number(state.value.selectedTrack + 1).toString()
-}
-
 const trackNumber = computed(() => {
   if (page.value === 'compressor') {
     return 'G'
