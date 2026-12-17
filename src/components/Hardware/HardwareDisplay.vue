@@ -7,9 +7,16 @@ defineProps<{
   wave: number[]
   /** How many bars, from the left, are at full brightness. The rest are dim. */
   lit: number
+  /** Points from 0 to 1 on both axes, from the bottom left. Drawn as a line instead of the bars. */
+  curve?: { x: number; y: number }[]
   bpm: number
   params: { name: string; value: number | string }[]
 }>()
+
+/** The points for an SVG of 100 by 100, where y runs down. */
+function toSvgPoints(curve: { x: number; y: number }[]) {
+  return curve.map(({ x, y }) => `${x * 100},${(1 - y) * 100}`).join(' ')
+}
 
 function formatTrackNumber(track: string) {
   if (Number(track) < 10) return `0${track}`
@@ -28,12 +35,18 @@ function formatTrackNumber(track: string) {
       </div>
 
       <div class="wave">
-        <i
-          v-for="(bar, index) in wave"
-          :style="`height: ${bar}%`"
-          :class="{ dim: index >= lit }"
-          :key="index"
-        ></i>
+        <svg v-if="curve" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <line class="diagonal" x1="0" y1="100" x2="100" y2="0" />
+          <polyline class="curve" :points="toSvgPoints(curve)" />
+        </svg>
+        <template v-else>
+          <i
+            v-for="(bar, index) in wave"
+            :style="`height: ${bar}%`"
+            :class="{ dim: index >= lit }"
+            :key="index"
+          ></i>
+        </template>
       </div>
 
       <div class="display__params">
@@ -81,8 +94,24 @@ function formatTrackNumber(track: string) {
   opacity: 0.82;
 }
 
-.wave i.dim {
+.wave i.dim,
+.wave .diagonal {
   opacity: 0.25;
+}
+
+.wave svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.wave line,
+.wave polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  /* The SVG is stretched to the display, the lines are not */
+  vector-effect: non-scaling-stroke;
 }
 
 .display__params span {

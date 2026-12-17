@@ -6,6 +6,7 @@ import {
   type CompressionParameterName,
 } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
+import { KNEE_DB } from '@/audio/compression.ts'
 import { glide, TrackChannel, type Hit, type Voice } from '@/audio/TrackChannel.ts'
 import bitcrusherUrl from '@/audio/Bitcrusher.ts?worker&url'
 
@@ -110,6 +111,7 @@ class AudioEngine {
       const context = new AudioContext()
       const master = context.createGain()
       const compressor = context.createDynamicsCompressor()
+      compressor.knee.value = KNEE_DB
       master.connect(compressor)
       compressor.connect(context.destination)
 

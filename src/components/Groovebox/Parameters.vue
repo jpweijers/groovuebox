@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { compressionCurve } from '@/audio/compression.ts'
 import HardwareDisplay from '@/components/Hardware/HardwareDisplay.vue'
 import { useGroovebox } from '@/composables/useGroovebox.ts'
 import { useWaveform } from '@/composables/useWaveform.ts'
@@ -106,6 +107,13 @@ const { bars: wave, lit } = useWaveform(
   () => (page.value.global ? null : selectedTrack.value),
   () => state.value.currentHits[selectedTrack.value.id],
 )
+
+const curve = computed(() => {
+  if (!page.value.global) return undefined
+
+  const { threshold, ratio } = state.value.compression
+  return compressionCurve(threshold, ratio)
+})
 </script>
 
 <template>
@@ -115,6 +123,7 @@ const { bars: wave, lit } = useWaveform(
       :trackName="trackName"
       :wave="wave"
       :lit="lit"
+      :curve="curve"
       :bpm="state.tempo"
       :params="params"
     />

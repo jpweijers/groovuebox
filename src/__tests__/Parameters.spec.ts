@@ -164,16 +164,6 @@ describe('Parameters', () => {
       expect(bars()[MIDDLE]).toBeCloseTo(50)
     })
 
-    it('is empty on the COMP page', async () => {
-      const { wrapper, bars } = await openDisplay()
-      expect(bars()).toHaveLength(BAR_COUNT)
-
-      const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'COMP')!
-      await button.trigger('click')
-
-      expect(bars()).toEqual([])
-    })
-
     it('is empty for a track without a sample', async () => {
       const { groovebox, bars } = await openDisplay()
 
@@ -196,6 +186,66 @@ describe('Parameters', () => {
 
       expect(fetch).toHaveBeenCalledTimes(1)
     })
+  })
+
+  describe('compression curve', () => {
+    const THRESHOLD = 0
+    const RATIO = 1
+    const ATTACK = 2
+    const RELEASE = 3
+
+    it('replaces the bars on the COMP page, with a diagonal for no compression', async () => {
+      const { wrapper } = await openPage('COMP')
+      await flushPromises()
+
+      expect(wrapper.findAll('.wave .curve')).toHaveLength(1)
+      expect(wrapper.findAll('.wave .diagonal')).toHaveLength(1)
+      expect(wrapper.findAll('.wave i')).toHaveLength(0)
+    })
+
+    it('runs from left to right, with a higher output further up', async () => {
+      const { wrapper } = await openPage('COMP')
+      const points = wrapper
+        .find('.wave .curve')
+        .attributes('points')!
+        .split(' ')
+        .map((point) => point.split(',').map(Number) as [number, number])
+
+      const [firstX, firstY] = points[0]!
+      const [lastX, lastY] = points[points.length - 1]!
+      expect([firstX, lastX]).toEqual([0, 100])
+      // In an SVG, y runs down
+      expect(lastY).toBeLessThan(firstY)
+    })
+
+    it.each([
+      { setting: 'threshold', index: THRESHOLD, value: -50, changes: true },
+      { setting: 'ratio', index: RATIO, value: 15, changes: true },
+      { setting: 'attack', index: ATTACK, value: 0.9, changes: false },
+      { setting: 'release', index: RELEASE, value: 0.9, changes: false },
+    ])('changes with $setting: $changes', async ({ setting, index, value, changes }) => {
+      const { wrapper, knobs, settings } = await openPage('COMP')
+      const points = () => wrapper.find('.wave .curve').attributes('points')
+      const before = points()
+      expect(before).toBeTruthy()
+
+      knobs[index]!.vm.$emit('update:modelValue', value)
+      await nextTick()
+
+      expect(settings[setting]).toBe(value)
+      expect(points() !== before).toBe(changes)
+    })
+
+    it.each(Object.keys(PAGES).filter((page) => page !== 'COMP'))(
+      'is not on the %s page, which shows bars',
+      async (page) => {
+        const { wrapper } = await openPage(page)
+        await flushPromises()
+
+        expect(wrapper.findAll('.wave i')).toHaveLength(BAR_COUNT)
+        expect(wrapper.find('.wave svg').exists()).toBe(false)
+      },
+    )
   })
 
   describe('sweep', () => {

@@ -1,7 +1,7 @@
 ---
 id: 12
 title: Show the compression curve on the COMP page
-status: spec'd
+status: done
 created: 2026-12-17
 updated: 2026-12-17
 ---

@@ -60,3 +60,13 @@ describe('loading one sample', () => {
     await expect(engine.loadSample(sampleUrl)).resolves.toMatchObject({ length: 640 })
   })
 })
+
+describe('the compressor', () => {
+  it('gets the knee that the compression curve is drawn with', async () => {
+    const engine = await openEngine()
+
+    await engine.start()
+
+    expect(FakeAudioContext.current.compressor.knee.value).toBe(30)
+  })
+})

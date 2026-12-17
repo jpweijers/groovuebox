@@ -70,6 +70,8 @@ export class FakeSource extends FakeNode {
 
 class FakeCompressor extends FakeNode {
   readonly threshold = new FakeParam(-24)
+  /** Not the browser's 30, so that a test sees whether it was set. */
+  readonly knee = new FakeParam(0)
   readonly ratio = new FakeParam(12)
   readonly attack = new FakeParam(0.003)
   readonly release = new FakeParam(0.25)
