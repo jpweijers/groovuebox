@@ -103,6 +103,18 @@ describe('opening a saved groovebox', () => {
   })
 })
 
+describe('setting the tempo', () => {
+  it('keeps the tempo between 40 and 240', async () => {
+    groovebox = await openWith(savedGroovebox())
+
+    groovebox.setBpm(10)
+    expect(groovebox.state.value.tempo).toBe(40)
+
+    groovebox.setBpm(500)
+    expect(groovebox.state.value.tempo).toBe(240)
+  })
+})
+
 describe('while playing', () => {
   it('keeps delays in time when the tempo changes', async () => {
     groovebox = await openWith(savedGroovebox((saved) => (saved.tempo = 120)))

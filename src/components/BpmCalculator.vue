@@ -1,8 +1,9 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
 import HardwareEncoder from '@/components/Hardware/HardwareEncoder.vue'
+import { TEMPO } from '@/domain/tempo.ts'
 
-const bpm = ref(90)
+const bpm = ref<number>(TEMPO.default)
 const pitch = ref(0)
 
 const newBpm = computed(() => {
@@ -22,10 +23,10 @@ const newBpm = computed(() => {
       <output> Adjusted BPM: {{ newBpm }} </output>
       <HardwareEncoder
         :model-value="bpm"
-        :min="40"
-        :max="240"
+        :min="TEMPO.min"
+        :max="TEMPO.max"
         :step="1"
-        :default-value="90"
+        :default-value="TEMPO.default"
         @update:model-value="(val) => (bpm = val)"
       />
       <HardwareEncoder

@@ -1,4 +1,5 @@
 import { createGroovebox } from '@/domain/create.ts'
+import { TEMPO } from '@/domain/tempo.ts'
 import type {
   GrooveBoxState,
   PersistedState,
@@ -140,7 +141,7 @@ export function useGroovebox() {
   }
 
   function setBpm(bpm: number): void {
-    persistedState.value.tempo = Math.min(240, Math.max(40, Math.round(bpm)))
+    persistedState.value.tempo = Math.min(TEMPO.max, Math.max(TEMPO.min, Math.round(bpm)))
   }
 
   function toggleMute(id: string): void {

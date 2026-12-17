@@ -4,6 +4,7 @@ import HardwareSection from '@/components/Hardware/HardwareSection.vue'
 import HardwareEncoder from '@/components/Hardware/HardwareEncoder.vue'
 import HardwareButton from '@/components/Hardware/HardwareButton.vue'
 import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
+import { TEMPO } from '@/domain/tempo.ts'
 
 const { state, setBpm, play, stop, resetAllTracks } = useGroovebox()
 </script>
@@ -12,9 +13,9 @@ const { state, setBpm, play, stop, resetAllTracks } = useGroovebox()
     <HardwareLCD class="tempo">{{ state.tempo }}</HardwareLCD>
     <HardwareEncoder
       :model-value="state.tempo"
-      :default-value="90"
-      :min="40"
-      :max="240"
+      :default-value="TEMPO.default"
+      :min="TEMPO.min"
+      :max="TEMPO.max"
       :step="1"
       @update:model-value="(bpm) => setBpm(bpm)"
     />

@@ -1,7 +1,7 @@
 ---
 id: 5
 title: Tempo limits are duplicated across four files
-status: spec'd
+status: done
 created: 2026-12-17
 updated: 2026-12-17
 ---

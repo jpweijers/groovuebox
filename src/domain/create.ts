@@ -1,3 +1,4 @@
+import { TEMPO } from '@/domain/tempo.ts'
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
 import { toCompression, toTrackParameters } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
@@ -23,7 +24,7 @@ const tracks: CreateTrackInput[] = [
 export function createGroovebox(): PersistedState {
   return {
     selectedTrack: 0,
-    tempo: 90,
+    tempo: TEMPO.default,
     tracks: tracks.map(createTrack),
     compression: toCompression(),
   }

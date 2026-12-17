@@ -26,6 +26,6 @@ The tempo range (40-240) and default (90) are defined once, in `src/domain/tempo
 
 ## Steps
 
-- [ ] **1.** In `src/__tests__/useGroovebox.spec.ts`, add a test that `setBpm(10)` gives a tempo of 40 and `setBpm(500)` gives 240. It passes on the current code. (check: `pnpm test:unit --run src/__tests__/useGroovebox.spec.ts`)
-- [ ] **2.** Add `src/domain/tempo.ts` and use `TEMPO` in `src/domain/create.ts` and in `setBpm` in `src/composables/useGroovebox.ts`. (check: `! grep -nE "\b(40|90|240)\b" src/domain/create.ts src/composables/useGroovebox.ts && pnpm check`)
-- [ ] **3.** Use `TEMPO` for the tempo knobs in `src/components/Groovebox/Global.vue` and `src/components/BpmCalculator.vue`, and for the calculator's initial BPM. (check: `! grep -nE "(min|max|default-value)=\"(40|90|240)\"|ref\(90\)" src/components/Groovebox/Global.vue src/components/BpmCalculator.vue && pnpm check && pnpm build`)
+- [x] **1.** In `src/__tests__/useGroovebox.spec.ts`, add a test that `setBpm(10)` gives a tempo of 40 and `setBpm(500)` gives 240. It passes on the current code. (check: `pnpm test:unit --run src/__tests__/useGroovebox.spec.ts`)
+- [x] **2.** Add `src/domain/tempo.ts` and use `TEMPO` in `src/domain/create.ts` and in `setBpm` in `src/composables/useGroovebox.ts`. (check: `! grep -nE "\b(40|90|240)\b" src/domain/create.ts src/composables/useGroovebox.ts && pnpm check`)
+- [x] **3.** Use `TEMPO` for the tempo knobs in `src/components/Groovebox/Global.vue` and `src/components/BpmCalculator.vue`, and for the calculator's initial BPM. (check: `! grep -nE "(min|max|default-value)=\"(40|90|240)\"|ref\(90\)" src/components/Groovebox/Global.vue src/components/BpmCalculator.vue && pnpm check && pnpm build`)
