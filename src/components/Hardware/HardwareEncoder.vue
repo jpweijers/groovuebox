@@ -7,19 +7,14 @@ const props = withDefaults(
     min?: number
     max?: number
     step?: number
-    size?: number
     defaultValue: number
-    label?: string
-    formatValue?: (value: number) => string
     mode?: 'log' | 'linear'
   }>(),
   {
     min: 0,
     max: 100,
     step: 1,
-    size: 52,
     mode: 'linear',
-    formatValue: (value: number) => String(value),
   },
 )
 
@@ -45,7 +40,6 @@ watch(
 
 const knobStyle = computed(() => ({
   '--knob-angle': `${visualRotation.value}deg`,
-  '--knob-size': `${props.size}px`,
 }))
 
 function updateValue(value: number): void {
@@ -172,29 +166,6 @@ function resetInteraction(): void {
       @lostpointercapture="cancelDrag"
       ><i></i></span
   ></label>
-
-  <!--  <div class="rotary-control">-->
-  <!--    <span v-if="label" class="label">{{ label }}</span>-->
-
-  <!--    <div-->
-  <!--      class="knob"-->
-  <!--      :class="{ dragging }"-->
-  <!--      :style="knobStyle"-->
-  <!--      @dblclick="resetValue"-->
-  <!--      @pointerdown="startDrag"-->
-  <!--      @pointermove="moveDrag"-->
-  <!--      @pointerup="finishDrag"-->
-  <!--      @pointercancel="cancelDrag"-->
-  <!--      @lostpointercapture="cancelDrag"-->
-  <!--    >-->
-  <!--      <span class="knob-face" aria-hidden="true" />-->
-  <!--      <span class="knob-marker" aria-hidden="true" />-->
-  <!--    </div>-->
-
-  <!--    <output class="value">-->
-  <!--      {{ formattedValue }}-->
-  <!--    </output>-->
-  <!--  </div>-->
 </template>
 
 <style scoped>

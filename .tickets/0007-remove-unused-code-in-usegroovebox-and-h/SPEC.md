@@ -27,5 +27,5 @@
 
 ## Steps
 
-- [ ] **1.** In `src/composables/useGroovebox.ts`, delete `setTrackChokeGroup`, `clearTrackSequence` and `resetTrackVelocities`, their entries in the returned object, and the `ChokeGroup` import. (check: `! grep -nE "setTrackChokeGroup|clearTrackSequence|resetTrackVelocities|ChokeGroup" src/composables/useGroovebox.ts && pnpm check`)
-- [ ] **2.** In `src/components/Hardware/HardwareEncoder.vue`, delete the props `label`, `formatValue` and `size`, the defaults for `formatValue` and `size`, the `--knob-size` line in `knobStyle`, and the commented-out template. (check: `! grep -nE "label\?:|formatValue|size|<!--" src/components/Hardware/HardwareEncoder.vue && pnpm check && pnpm build`)
+- [x] **1.** In `src/composables/useGroovebox.ts`, delete `setTrackChokeGroup`, `clearTrackSequence` and `resetTrackVelocities`, their entries in the returned object, and the `ChokeGroup` import. (check: `! grep -nE "setTrackChokeGroup|clearTrackSequence|resetTrackVelocities|ChokeGroup" src/composables/useGroovebox.ts && pnpm check`)
+- [x] **2.** In `src/components/Hardware/HardwareEncoder.vue`, delete the props `label`, `formatValue` and `size`, the defaults for `formatValue` and `size`, the `--knob-size` line in `knobStyle`, and the commented-out template. (check: `! grep -nE "label\?:|formatValue|size|<!--" src/components/Hardware/HardwareEncoder.vue && pnpm check && pnpm build`)

@@ -7,7 +7,6 @@ import type {
 } from '@/domain/groovebox-state.interface.ts'
 import { SequencerScheduler } from '@/audio/SequenceScheduler.ts'
 import { audioEngine } from '@/audio/AudioEngine.ts'
-import type { ChokeGroup } from '@/domain/choke-groups.enum.ts'
 import {
   COMPRESSION_PARAMETERS,
   TRACK_PARAMETERS,
@@ -66,14 +65,6 @@ export function useGroovebox() {
     }
   }
 
-  function clearTrackSequence(id: string) {
-    const track = findTrack(id)
-    if (!track) return
-    for (const step of track.steps) {
-      step.active = false
-    }
-  }
-
   function resetAllTracks(): void {
     stop()
 
@@ -82,14 +73,6 @@ export function useGroovebox() {
       isPlaying: false,
       currentStep: 0,
       soloedTrackIds: [],
-    }
-  }
-
-  function resetTrackVelocities(id: string) {
-    const track = findTrack(id)
-    if (!track) return
-    for (const step of track.steps) {
-      step.velocity = 1
     }
   }
 
@@ -133,13 +116,6 @@ export function useGroovebox() {
     compression[name] = toAllowedValue(COMPRESSION_PARAMETERS[name], value)
   }
 
-  function setTrackChokeGroup(id: string, chokeGroup: ChokeGroup): void {
-    const track = findTrack(id)
-    if (track) {
-      track.chokeGroup = chokeGroup
-    }
-  }
-
   function setBpm(bpm: number): void {
     persistedState.value.tempo = Math.min(TEMPO.max, Math.max(TEMPO.min, Math.round(bpm)))
   }
@@ -176,14 +152,11 @@ export function useGroovebox() {
     state,
     selectTrack,
     toggleStep,
-    clearTrackSequence,
     resetAllTracks,
-    resetTrackVelocities,
     play,
     stop,
     setTrackParameter,
     setCompressionParameter,
-    setTrackChokeGroup,
     setBpm,
     toggleMute,
     toggleSolo,
