@@ -1,4 +1,5 @@
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
+import { toCompression, toTrackParameters } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
 import type { ChokeGroup } from '@/domain/choke-groups.enum.ts'
 
@@ -24,12 +25,7 @@ export function createGroovebox(): PersistedState {
     selectedTrack: 0,
     tempo: 90,
     tracks: tracks.map(createTrack),
-    compression: {
-      threshold: -18,
-      ratio: 2,
-      attack: 0.01,
-      release: 0.25,
-    },
+    compression: toCompression(),
   }
 }
 
@@ -38,23 +34,9 @@ function createTrack({ name, url, chokeGroup }: CreateTrackInput): Track {
     id: self.crypto.randomUUID(),
     name,
     sampleUrl: url ?? '',
-    volume: 1,
-    pan: 0,
-    swing: 50,
-    swingDivision: 8,
-    offset: 0,
     steps: Array.from({ length: 16 }, () => ({ active: false, velocity: 1 })),
     chokeGroup: chokeGroup ?? null,
     muted: false,
-    decay: 2000,
-    filter: 20_000,
-    pitch: 0,
-    distortion: 0,
-    reverb: 0,
-    delay: 0,
-    delayFeedback: 0,
-    delayDivision: '1/4',
-    bitDepth: 16,
-    sampleRateReduction: 1,
+    ...toTrackParameters(),
   }
 }

@@ -118,7 +118,7 @@ describe('while playing', () => {
     groovebox = await openWith(savedGroovebox())
     await groovebox.play()
 
-    groovebox.setTrackDelayFeedback(groovebox.state.value.tracks[0]!.id, 1)
+    groovebox.setTrackParameter(groovebox.state.value.tracks[0]!.id, 'delayFeedback', 1)
 
     expect(FakeAudioContext.current.delays[0]!.feedback.gain.value).toBeLessThan(1)
   })

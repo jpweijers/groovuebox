@@ -6,12 +6,7 @@ defineProps<{
   trackName: string
   wave: number[]
   bpm: number
-  params: {
-    1?: { name: string; value: number | string }
-    2?: { name: string; value: number | string }
-    3?: { name: string; value: number | string }
-    4?: { name: string; value: number | string }
-  }
+  params: { name: string; value: number | string }[]
 }>()
 
 function formatTrackNumber(track: string) {
@@ -35,17 +30,8 @@ function formatTrackNumber(track: string) {
       </div>
 
       <div class="display__params">
-        <span>
-          {{ params['1']?.name }}<b>{{ params['1']?.value }}</b>
-        </span>
-        <span>
-          {{ params['2']?.name }}<b>{{ params['2']?.value }}</b>
-        </span>
-        <span>
-          {{ params['3']?.name }}<b>{{ params['3']?.value }}</b>
-        </span>
-        <span>
-          {{ params['4']?.name }}<b>{{ params['4']?.value }}</b>
+        <span v-for="slot in 4" :key="slot">
+          {{ params[slot - 1]?.name }}<b>{{ params[slot - 1]?.value }}</b>
         </span>
       </div>
     </div>

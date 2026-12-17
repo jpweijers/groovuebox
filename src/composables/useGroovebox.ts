@@ -7,35 +7,27 @@ import type {
 import { SequencerScheduler } from '@/audio/SequenceScheduler.ts'
 import { audioEngine } from '@/audio/AudioEngine.ts'
 import type { ChokeGroup } from '@/domain/choke-groups.enum.ts'
-import { MAX_DELAY_FEEDBACK, type Track } from '@/domain/track.interface.ts'
+import {
+  COMPRESSION_PARAMETERS,
+  TRACK_PARAMETERS,
+  toAllowedValue,
+  toCompression,
+  toTrackParameters,
+  type CompressionParameterName,
+  type TrackParameterName,
+  type TrackParameters,
+} from '@/domain/sound-parameters.ts'
+import type { Track } from '@/domain/track.interface.ts'
 import { useStorage } from '@vueuse/core'
 import { computed, ref } from 'vue'
-import type { TimeDivision } from '@/domain/time-division.interface.ts'
 
 const persistedState = useStorage<PersistedState>('groovebox', createGroovebox())
 const runtimeState = ref<RuntimeState>({ isPlaying: false, currentStep: 0, soloedTrackIds: [] })
 
-persistedState.value.compression ??= {
-  threshold: -18,
-  ratio: 2,
-  attack: 0.01,
-  release: 0.25,
-}
-
+// Saved grooveboxes can predate a sound parameter or its current limits
+persistedState.value.compression = toCompression(persistedState.value.compression)
 for (const track of persistedState.value.tracks) {
-  track.swing ??= 50
-  track.swingDivision ??= 8
-  track.offset ??= 0
-  track.pitch ??= 0
-  track.decay ??= 2_000
-  track.filter ??= 20_000
-  track.distortion ??= 0
-  track.reverb ??= 0
-  track.delay ??= 0
-  track.delayFeedback = Math.min(MAX_DELAY_FEEDBACK, track.delayFeedback ?? 0.35)
-  track.delayDivision ??= '1/4'
-  track.bitDepth ??= 16
-  track.sampleRateReduction = Math.max(1, track.sampleRateReduction ?? 1)
+  Object.assign(track, toTrackParameters(track))
 }
 
 const state = computed<GrooveBoxState>(() => ({ ...persistedState.value, ...runtimeState.value }))
@@ -48,6 +40,36 @@ const scheduler = new SequencerScheduler({
   },
 })
 let samplesLoaded = false
+
+/**
+ * Sends a sound parameter to the track's effects chain, which keeps it until it changes.
+ * `null`: not part of that chain. The scheduler reads the current value for every hit,
+ * to decide when it plays (swing, offset) or how that one hit sounds (pitch, decay).
+ */
+const engineSetters: {
+  [Name in TrackParameterName]: ((id: string, value: TrackParameters[Name]) => void) | null
+} = {
+  volume: (id, value) => audioEngine.setTrackVolume(id, value),
+  pan: (id, value) => audioEngine.setTrackPan(id, value),
+  reverb: (id, value) => audioEngine.setTrackReverb(id, value),
+  pitch: null,
+  filter: (id, value) => audioEngine.setTrackFilter(id, value),
+  decay: null,
+  distortion: (id, value) => audioEngine.setTrackDistortion(id, value),
+  delay: (id, value) => audioEngine.setTrackDelay(id, value),
+  delayFeedback: (id, value) => audioEngine.setTrackDelayFeedback(id, value),
+  delayDivision: (id, value) => audioEngine.setTrackDelayTime(id, value),
+  bitDepth: (id, value) => audioEngine.setTrackBitDepth(id, value),
+  sampleRateReduction: (id, value) => audioEngine.setTrackSampleRateReduction(id, value),
+  swing: null,
+  swingDivision: null,
+  offset: null,
+}
+
+function applyTrackParameter<Name extends TrackParameterName>(track: Track, name: Name): void {
+  const parameters: TrackParameters = track
+  engineSetters[name]?.(track.id, parameters[name])
+}
 
 export function useGroovebox() {
   function selectTrack(index: number) {
@@ -106,16 +128,9 @@ export function useGroovebox() {
 
     for (const track of persistedState.value.tracks) {
       if (track.sampleUrl) {
-        audioEngine.setTrackVolume(track.id, track.volume)
-        audioEngine.setTrackPan(track.id, track.pan)
-        audioEngine.setTrackDistortion(track.id, track.distortion)
-        audioEngine.setTrackFilter(track.id, track.filter)
-        audioEngine.setTrackReverb(track.id, track.reverb)
-        audioEngine.setTrackDelay(track.id, track.delay)
-        audioEngine.setTrackDelayFeedback(track.id, track.delayFeedback)
-        audioEngine.setTrackDelayTime(track.id, track.delayDivision)
-        audioEngine.setTrackBitDepth(track.id, track.bitDepth)
-        audioEngine.setTrackSampleRateReduction(track.id, track.sampleRateReduction)
+        for (const name of Object.keys(engineSetters) as TrackParameterName[]) {
+          applyTrackParameter(track, name)
+        }
       }
     }
 
@@ -143,12 +158,23 @@ export function useGroovebox() {
     return persistedState.value.tracks.find((track) => track.id === id)
   }
 
-  function setTrackVolume(id: string, volume: number): void {
+  function setTrackParameter<Name extends TrackParameterName>(
+    id: string,
+    name: Name,
+    value: TrackParameters[Name],
+  ): void {
     const track = findTrack(id)
-    if (track) {
-      track.volume = volume
-      audioEngine.setTrackVolume(track.id, volume)
-    }
+    if (!track) return
+
+    const parameters: TrackParameters = track
+    parameters[name] = toAllowedValue(TRACK_PARAMETERS[name], value) as TrackParameters[Name]
+    applyTrackParameter(track, name)
+  }
+
+  function setCompressionParameter(name: CompressionParameterName, value: number): void {
+    const { compression } = persistedState.value
+    compression[name] = toAllowedValue(COMPRESSION_PARAMETERS[name], value)
+    audioEngine.setCompressor(compression)
   }
 
   function setTrackChokeGroup(id: string, chokeGroup: ChokeGroup): void {
@@ -158,20 +184,12 @@ export function useGroovebox() {
     }
   }
 
-  function setTrackPan(id: string, pan: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.pan = pan
-      audioEngine.setTrackPan(track.id, track.pan)
-    }
-  }
-
   function setBpm(bpm: number): void {
     persistedState.value.tempo = Math.min(240, Math.max(40, Math.round(bpm)))
     audioEngine.setBpm(persistedState.value.tempo)
 
     for (const track of persistedState.value.tracks) {
-      audioEngine.setTrackDelayTime(track.id, track.delayDivision)
+      applyTrackParameter(track, 'delayDivision')
     }
   }
 
@@ -206,125 +224,6 @@ export function useGroovebox() {
     }
   }
 
-  function setTrackSwing(id: string, swing: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.swing = swing
-    }
-  }
-
-  function setTrackSwingDivision(id: string, swingDivision: 8 | 16): void {
-    const track = findTrack(id)
-    if (track) {
-      track.swingDivision = swingDivision
-    }
-  }
-
-  function setTrackOffset(id: string, offset: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.offset = offset
-    }
-  }
-
-  function setTrackPitch(id: string, pitch: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.pitch = pitch
-    }
-  }
-
-  function setTrackDecay(id: string, decay: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.decay = decay
-    }
-  }
-
-  function setTrackFilter(id: string, filter: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.filter = filter
-      audioEngine.setTrackFilter(track.id, track.filter)
-    }
-  }
-
-  function setTrackDistortion(id: string, amount: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.distortion = amount
-      audioEngine.setTrackDistortion(track.id, track.distortion)
-    }
-  }
-
-  function setTrackReverb(id: string, amount: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.reverb = amount
-      audioEngine.setTrackReverb(track.id, track.reverb)
-    }
-  }
-
-  function setTrackDelay(id: string, delay: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.delay = delay
-      audioEngine.setTrackDelay(id, delay)
-    }
-  }
-
-  function setTrackDelayFeedback(id: string, feedback: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.delayFeedback = feedback
-      audioEngine.setTrackDelayFeedback(id, feedback)
-    }
-  }
-
-  function setTrackDelayTime(id: string, time: TimeDivision): void {
-    const track = findTrack(id)
-    if (track) {
-      track.delayDivision = time
-      audioEngine.setTrackDelayTime(track.id, time)
-    }
-  }
-
-  function setTrackBitDepth(id: string, bitDepth: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.bitDepth = bitDepth
-      audioEngine.setTrackBitDepth(track.id, track.bitDepth)
-    }
-  }
-
-  function setTrackSampleRateReduction(id: string, sampleRateReduction: number): void {
-    const track = findTrack(id)
-    if (track) {
-      track.sampleRateReduction = sampleRateReduction
-      audioEngine.setTrackSampleRateReduction(id, track.sampleRateReduction)
-    }
-  }
-
-  function setCompressionThreshold(threshold: number): void {
-    state.value.compression.threshold = threshold
-    audioEngine.setCompressor(state.value.compression)
-  }
-
-  function setCompressionRatio(ratio: number): void {
-    state.value.compression.ratio = ratio
-    audioEngine.setCompressor(state.value.compression)
-  }
-
-  function setCompressionAttack(attack: number): void {
-    state.value.compression.attack = attack
-    audioEngine.setCompressor(state.value.compression)
-  }
-
-  function setCompressionRelease(release: number): void {
-    state.value.compression.release = release
-    audioEngine.setCompressor(state.value.compression)
-  }
-
   function _syncAudibleTracks(): void {
     for (const track of persistedState.value.tracks) {
       audioEngine.setTrackMute(track.id, !_isTrackAudible(track))
@@ -347,30 +246,13 @@ export function useGroovebox() {
     loadSamples,
     play,
     stop,
-    setTrackVolume,
+    setTrackParameter,
+    setCompressionParameter,
     setTrackChokeGroup,
-    setTrackPan,
     setBpm,
     toggleMute,
     toggleSolo,
     isTrackSoloed,
     setTrackVelocity,
-    setTrackSwing,
-    setTrackOffset,
-    setTrackSwingDivision,
-    setTrackPitch,
-    setTrackDecay,
-    setTrackFilter,
-    setTrackDistortion,
-    setTrackReverb,
-    setTrackDelay,
-    setTrackDelayFeedback,
-    setTrackDelayTime,
-    setTrackBitDepth,
-    setTrackSampleRateReduction,
-    setCompressionThreshold,
-    setCompressionRatio,
-    setCompressionAttack,
-    setCompressionRelease,
   }
 }

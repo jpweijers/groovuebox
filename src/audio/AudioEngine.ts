@@ -1,8 +1,7 @@
 import type { ChokeGroup } from '@/domain/choke-groups.enum.ts'
 import type { TimeDivision } from '@/domain/time-division.interface.ts'
-import { MAX_DELAY_FEEDBACK } from '@/domain/track.interface.ts'
+import { TRACK_PARAMETERS, type Compression } from '@/domain/sound-parameters.ts'
 import bitcrusherUrl from '@/audio/Bitcrusher.ts?worker&url'
-import type { Compression } from '@/domain/groovebox-state.interface.ts'
 
 interface SampleDefinition {
   id: string
@@ -141,7 +140,7 @@ class AudioEngine {
 
     source.start(startTime)
 
-    if (decay < 2000) {
+    if (decay < TRACK_PARAMETERS.decay.max) {
       const decayEnd = startTime + decay / 1000
       const attackEnd = startTime + attack
 
@@ -164,10 +163,8 @@ class AudioEngine {
       return
     }
 
-    const safeVolume = Math.min(1, Math.max(0, volume))
-
     gain.gain.cancelScheduledValues(context.currentTime)
-    gain.gain.setTargetAtTime(safeVolume, context.currentTime, 0.01)
+    gain.gain.setTargetAtTime(volume, context.currentTime, 0.01)
   }
 
   setTrackPan(id: string, pan: number): void {
@@ -179,10 +176,8 @@ class AudioEngine {
       return
     }
 
-    const safePan = Math.min(1, Math.max(-1, pan))
-
     panner.pan.cancelScheduledValues(context.currentTime)
-    panner.pan.setTargetAtTime(safePan, context.currentTime, 0.01)
+    panner.pan.setTargetAtTime(pan, context.currentTime, 0.01)
   }
 
   setTrackMute(id: string, mute: boolean): void {
@@ -199,7 +194,7 @@ class AudioEngine {
 
     if (!filter) return
 
-    const safeFrequency = Math.min(context.sampleRate / 2, Math.max(20, frequency))
+    const safeFrequency = Math.min(context.sampleRate / 2, frequency)
 
     filter.frequency.cancelScheduledValues(context.currentTime)
     filter.frequency.setTargetAtTime(safeFrequency, context.currentTime, 0.01)
@@ -235,9 +230,8 @@ class AudioEngine {
 
     if (!send) return
 
-    const safeAmount = Math.min(1, Math.max(0, delayAmount))
     send.gain.cancelScheduledValues(context.currentTime)
-    send.gain.setTargetAtTime(safeAmount, context.currentTime, 0.01)
+    send.gain.setTargetAtTime(delayAmount, context.currentTime, 0.01)
   }
 
   setTrackDelayFeedback(id: string, amount: number): void {
@@ -246,10 +240,8 @@ class AudioEngine {
 
     if (!delay) return
 
-    const safeAmount = Math.min(MAX_DELAY_FEEDBACK, Math.max(0, amount))
-
     delay.gain.cancelScheduledValues(context.currentTime)
-    delay.gain.setTargetAtTime(safeAmount, context.currentTime, 0.01)
+    delay.gain.setTargetAtTime(amount, context.currentTime, 0.01)
   }
 
   setTrackDelayTime(id: string, time: TimeDivision): void {
@@ -271,10 +263,8 @@ class AudioEngine {
 
     if (!parameter) return
 
-    const safeAmount = Math.round(Math.min(16, Math.max(1, amount)))
-
     parameter.cancelScheduledValues(context.currentTime)
-    parameter.setTargetAtTime(safeAmount, context.currentTime, 0.01)
+    parameter.setTargetAtTime(amount, context.currentTime, 0.01)
   }
 
   setTrackSampleRateReduction(id: string, amount: number): void {
@@ -284,10 +274,8 @@ class AudioEngine {
 
     if (!parameter) return
 
-    const safeAmount = Math.round(Math.min(32, Math.max(1, amount)))
-
     parameter.cancelScheduledValues(context.currentTime)
-    parameter.setTargetAtTime(safeAmount, context.currentTime, 0.01)
+    parameter.setTargetAtTime(amount, context.currentTime, 0.01)
   }
 
   setCompressor(compression: Compression): void {
@@ -358,11 +346,11 @@ class AudioEngine {
 
     const filter = context.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.value = 20_000
+    filter.frequency.value = TRACK_PARAMETERS.filter.default
     filter.Q.value = 0.7
 
     const distortion = context.createWaveShaper()
-    distortion.curve = this.createDistortionCurve(0)
+    distortion.curve = this.createDistortionCurve(TRACK_PARAMETERS.distortion.default)
     distortion.oversample = '2x'
 
     const reverb = context.createConvolver()
@@ -376,9 +364,9 @@ class AudioEngine {
     const delay = context.createDelay(4)
     const delayFeedback = context.createGain()
 
-    delaySend.gain.value = 0
-    delay.delayTime.value = this.delayTimeInSeconds('1/8')
-    delayFeedback.gain.value = 0.35
+    delaySend.gain.value = TRACK_PARAMETERS.delay.default
+    delay.delayTime.value = this.delayTimeInSeconds(TRACK_PARAMETERS.delayDivision.default)
+    delayFeedback.gain.value = TRACK_PARAMETERS.delayFeedback.default
 
     const preReverbMix = context.createGain()
 
@@ -429,14 +417,13 @@ class AudioEngine {
     const sampleCount = 2048
     const curve = new Float32Array(sampleCount)
 
-    const safeAmount = Math.min(1, Math.max(0, amount))
-    const drive = 1 + safeAmount * 33
+    const drive = 1 + amount * 33
     const normalization = Math.tanh(drive)
 
     for (let i = 0; i < sampleCount; i++) {
       const input = (i / (sampleCount - 1)) * 2 - 1
       const distorted = Math.tanh(input * drive) / normalization
-      curve[i] = input + (distorted - input) * safeAmount
+      curve[i] = input + (distorted - input) * amount
     }
 
     return curve
@@ -478,8 +465,7 @@ class AudioEngine {
   }
 
   private getWetDryMix(amount: number): { wet: number; dry: number } {
-    const safeAmount = Math.min(1, Math.max(0, amount))
-    const angle = safeAmount * Math.PI * 0.5
+    const angle = amount * Math.PI * 0.5
 
     return {
       dry: 1,
@@ -499,8 +485,6 @@ class AudioEngine {
         return quarterNote / 3
       case '1/16':
         return quarterNote / 4
-      default:
-        return 0
     }
   }
 
