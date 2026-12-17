@@ -1,7 +1,7 @@
 ---
 id: 7
 title: Remove unused code in useGroovebox and HardwareEncoder
-status: open
+status: spec'd
 created: 2026-12-17
 updated: 2026-12-17
 ---
