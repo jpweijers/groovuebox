@@ -6,7 +6,7 @@ import {
   type CompressionParameterName,
 } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
-import { glide, TrackChannel, type Voice } from '@/audio/TrackChannel.ts'
+import { glide, TrackChannel, type Hit, type Voice } from '@/audio/TrackChannel.ts'
 import bitcrusherUrl from '@/audio/Bitcrusher.ts?worker&url'
 
 /** The part of the groovebox that determines what you hear. */
@@ -14,6 +14,12 @@ export type AudibleState = Pick<
   GrooveBoxState,
   'tempo' | 'compression' | 'tracks' | 'soloedTrackIds'
 >
+
+/** A hit for one track, with the choke group it belongs to. */
+export interface ScheduledHit extends Hit {
+  trackId: string
+  chokeGroup: ChokeGroup
+}
 
 /** Everything that lives as long as the audio context. */
 interface Output {
@@ -67,25 +73,19 @@ class AudioEngine {
     }
   }
 
-  playSample(
-    id: string,
-    time: number,
-    chokeGroup: ChokeGroup,
-    velocity: number,
-    pitch: number,
-    decay: number,
-  ): void {
-    const channel = this.channels.get(id)
+  playSample(hit: ScheduledHit): void {
+    const { trackId, time, chokeGroup } = hit
+    const channel = this.channels.get(trackId)
 
     if (!channel) {
-      throw new Error(`Track "${id}" is not ready to play`)
+      throw new Error(`Track "${trackId}" is not ready to play`)
     }
 
     const choked = this.chokeVoices.get(chokeGroup)
     // A channel already releases its own previous voice
     if (choked !== channel.voice) choked?.release(time)
 
-    const voice = channel.play(time, velocity, pitch, decay)
+    const voice = channel.play(hit)
     if (chokeGroup) this.chokeVoices.set(chokeGroup, voice)
   }
 

@@ -1,6 +1,5 @@
 import type { Track } from '@/domain/track.interface'
-import { audioEngine } from './AudioEngine'
-import type { ChokeGroup } from '@/domain/choke-groups.enum.ts'
+import { audioEngine, type ScheduledHit } from './AudioEngine'
 
 const SCHEDULER_INTERVAL_MS = 25
 const AUDIO_LOOKAHEAD_SECONDS = 0.1
@@ -10,15 +9,6 @@ type SchedulerOptions = {
   getTempo: () => number
   getTracks: () => Track[]
   onStep: (step: number) => void
-}
-
-interface ScheduledHit {
-  trackId: string
-  time: number
-  chokeGroup: ChokeGroup
-  velocity: number
-  pitch: number
-  decay: number
 }
 
 export class SequencerScheduler {
@@ -85,14 +75,7 @@ export class SequencerScheduler {
 
     while (this.scheduledHits.length && this.scheduledHits[0]!.time < dispatchUntil) {
       const hit = this.scheduledHits.shift()!
-      audioEngine.playSample(
-        hit.trackId,
-        hit.time,
-        hit.chokeGroup,
-        hit.velocity,
-        hit.pitch,
-        hit.decay,
-      )
+      audioEngine.playSample(hit)
     }
   }
 

@@ -1,7 +1,7 @@
 ---
 id: 6
 title: Pass hit values as an object instead of loose arguments
-status: spec'd
+status: done
 created: 2026-12-17
 updated: 2026-12-17
 ---

@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGroovebox } from '@/domain/create.ts'
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
-import { FakeAudioContext, installFakeStorage, installFakeWebAudio, isHeard } from './fakeWebAudio'
+import {
+  FakeAudioContext,
+  type FakeGain,
+  installFakeStorage,
+  installFakeWebAudio,
+  isHeard,
+} from './fakeWebAudio'
 
 type Groovebox = ReturnType<(typeof import('@/composables/useGroovebox.ts'))['useGroovebox']>
 
@@ -150,6 +156,26 @@ describe('while playing', () => {
     const [openHat, closedHat] = context.sources
     expect(closedHat!.startedAt).toBeGreaterThan(openHat!.startedAt!)
     expect(openHat!.stoppedAt).toBe(closedHat!.startedAt)
+  })
+
+  it('plays a hit with its velocity, pitch and decay', async () => {
+    groovebox = await openWith(
+      savedGroovebox(({ tracks }) => {
+        tracks[0]!.steps[0]!.active = true
+        tracks[0]!.steps[0]!.velocity = 0.5
+        tracks[0]!.pitch = 12
+        tracks[1]!.steps[0]!.active = true
+        tracks[1]!.decay = 500
+      }),
+    )
+    await groovebox.play()
+    vi.advanceTimersByTime(25)
+
+    const [loud, short] = FakeAudioContext.current.sources
+    const gain = loud!.outputs[0] as FakeGain
+    expect(loud!.playbackRate.value).toBe(2)
+    expect(gain.gain.value).toBe(0.5)
+    expect(short!.stoppedAt).toBeCloseTo(short!.startedAt! + 0.5)
   })
 })
 

@@ -18,7 +18,7 @@ beforeEach(() => {
   hits = []
   onStep = vi.fn<(step: number) => void>()
   vi.spyOn(audioEngine, 'currentTime', 'get').mockImplementation(() => now)
-  vi.spyOn(audioEngine, 'playSample').mockImplementation((_id, time) => {
+  vi.spyOn(audioEngine, 'playSample').mockImplementation(({ time }) => {
     hits.push({ requestedAt: now, time })
   })
 })

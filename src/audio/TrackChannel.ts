@@ -14,6 +14,14 @@ export function glide(parameter: AudioParam, value: number, now: number): void {
   parameter.setTargetAtTime(value, now, 0.01)
 }
 
+/** What a channel needs to play one hit. */
+export interface Hit {
+  time: number
+  velocity: number
+  pitch: number
+  decay: number
+}
+
 /** One hit of a sample. */
 export class Voice {
   constructor(
@@ -132,7 +140,7 @@ export class TrackChannel {
     if (this.mute.gain.value !== muteGain) this.mute.gain.value = muteGain
   }
 
-  play(time: number, velocity: number, pitch: number, decay: number): Voice {
+  play({ time, velocity, pitch, decay }: Hit): Voice {
     this.voice?.release(time)
 
     const source = this.context.createBufferSource()
