@@ -1,3 +1,5 @@
+import { TRACK_PARAMETERS } from '@/domain/sound-parameters.ts'
+
 type AudioWorkletInputs = Float32Array[][]
 type AudioWorkletOutputs = Float32Array[][]
 type AudioWorkletParameters = Record<string, Float32Array>
@@ -12,16 +14,16 @@ class Bitcrusher extends AudioWorkletProcessor {
   static readonly parameterDescriptors = [
     {
       name: 'bitDepth',
-      defaultValue: 16,
-      minValue: 1,
-      maxValue: 16,
+      defaultValue: TRACK_PARAMETERS.bitDepth.default,
+      minValue: TRACK_PARAMETERS.bitDepth.min,
+      maxValue: TRACK_PARAMETERS.bitDepth.max,
       automationRate: 'k-rate',
     },
     {
       name: 'sampleRateReduction',
-      defaultValue: 1,
-      minValue: 1,
-      maxValue: 32,
+      defaultValue: TRACK_PARAMETERS.sampleRateReduction.default,
+      minValue: TRACK_PARAMETERS.sampleRateReduction.min,
+      maxValue: TRACK_PARAMETERS.sampleRateReduction.max,
       automationRate: 'k-rate',
     },
   ] as const
@@ -53,8 +55,10 @@ class Bitcrusher extends AudioWorkletProcessor {
       return true
     }
 
-    const bitDepth = Math.round(parameters.bitDepth?.[0] ?? 16)
-    const reduction = Math.round(parameters.sampleRateReduction?.[0] ?? 1)
+    const bitDepth = Math.round(parameters.bitDepth?.[0] ?? TRACK_PARAMETERS.bitDepth.default)
+    const reduction = Math.round(
+      parameters.sampleRateReduction?.[0] ?? TRACK_PARAMETERS.sampleRateReduction.default,
+    )
     const levels = 2 ** (bitDepth - 1)
 
     for (let frame = 0; frame < firstOutputChannel.length; frame++) {

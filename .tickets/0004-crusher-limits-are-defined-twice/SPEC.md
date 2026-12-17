@@ -24,4 +24,4 @@
 
 ## Steps
 
-- [ ] **1.** In `src/audio/Bitcrusher.ts`, import `TRACK_PARAMETERS` and use it for both parameter descriptors and both fallbacks. (check: `! grep -nE "(defaultValue|minValue|maxValue): [0-9]|\?\? (16|1)\b" src/audio/Bitcrusher.ts && pnpm check && pnpm build`, then by hand in both `pnpm dev` and `pnpm preview`: press play, the pattern sounds, turning BIT DEPTH down audibly crushes it, and the console shows no errors)
+- [x] **1.** In `src/audio/Bitcrusher.ts`, import `TRACK_PARAMETERS` and use it for both parameter descriptors and both fallbacks. (check: `! grep -nE "(defaultValue|minValue|maxValue): [0-9]|\?\? (16|1)\b" src/audio/Bitcrusher.ts && pnpm check && pnpm build`, then by hand in both `pnpm dev` and `pnpm preview`: press play, the pattern sounds, turning BIT DEPTH down audibly crushes it, and the console shows no errors)
