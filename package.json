@@ -11,7 +11,10 @@
     "build-only": "vite build",
     "type-check": "vue-tsc --build",
     "lint": "oxlint",
-    "format": "oxfmt --write"
+    "format": "oxfmt --write",
+    "format:check": "oxfmt --check",
+    "check": "run-p --print-label lint format:check type-check \"test:unit --run\"",
+    "prepare": "lefthook install"
   },
   "dependencies": {
     "@vueuse/core": "^14.4.0",
@@ -25,6 +28,7 @@
     "@vue/test-utils": "^2.4.11",
     "@vue/tsconfig": "^0.9.1",
     "jsdom": "^29.1.1",
+    "lefthook": "^2.3.3",
     "npm-run-all2": "^9.0.2",
     "oxfmt": "^0.59.0",
     "oxlint": "^1.77.0",

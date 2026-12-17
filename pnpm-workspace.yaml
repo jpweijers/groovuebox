@@ -1,3 +1,5 @@
+allowBuilds:
+  lefthook: false # hooks are installed by the "prepare" script
 overrides:
   '@vitest/mocker@>=2.1.0 <4.1.11': ^4.1.11
   '@vitest/mocker@>=2.1.0-beta.7 <4.1.12': ^4.1.12

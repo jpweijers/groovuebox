@@ -46,3 +46,13 @@ pnpm build
 ```sh
 pnpm test:unit
 ```
+
+### Run All Checks
+
+Runs linting, formatting, type-checking and unit tests. [Lefthook](https://lefthook.dev/) also runs this before every commit; the hook is set up by `pnpm install`.
+
+```sh
+pnpm check
+```
+
+Fix formatting with `pnpm format`.

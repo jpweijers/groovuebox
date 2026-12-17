@@ -271,7 +271,7 @@ const wave = computed(() => {
         @change="(bitDepth) => setTrackBitDepth(selectedTrack.id, bitDepth)"
       />
       <HardwareEncoder
-        :model-value="selectedTrack.delayFeedback"
+        :model-value="selectedTrack.sampleRateReduction"
         :default-value="0"
         :min="0"
         :max="32"
