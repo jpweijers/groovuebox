@@ -1,7 +1,7 @@
 ---
 id: 2
 title: Amber HardwareButton gets the wrong backlight colour
-status: open
+status: spec'd
 created: 2026-12-17
 updated: 2026-12-17
 ---
