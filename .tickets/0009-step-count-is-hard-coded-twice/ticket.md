@@ -1,7 +1,7 @@
 ---
 id: 9
 title: Step count is hard-coded twice
-status: spec'd
+status: done
 created: 2026-12-17
 updated: 2026-12-17
 ---

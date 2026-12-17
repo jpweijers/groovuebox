@@ -1,4 +1,5 @@
 import { TEMPO } from '@/domain/tempo.ts'
+import { STEP_COUNT } from '@/domain/steps.ts'
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
 import { toCompression, toTrackParameters } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
@@ -35,7 +36,7 @@ function createTrack({ name, url, chokeGroup }: CreateTrackInput): Track {
     id: self.crypto.randomUUID(),
     name,
     sampleUrl: url ?? '',
-    steps: Array.from({ length: 16 }, () => ({ active: false, velocity: 1 })),
+    steps: Array.from({ length: STEP_COUNT }, () => ({ active: false, velocity: 1 })),
     chokeGroup: chokeGroup ?? null,
     muted: false,
     ...toTrackParameters(),

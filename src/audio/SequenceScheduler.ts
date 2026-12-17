@@ -1,4 +1,5 @@
 import type { Track } from '@/domain/track.interface'
+import { STEP_COUNT } from '@/domain/steps.ts'
 import { audioEngine, type ScheduledHit } from './AudioEngine'
 
 const SCHEDULER_INTERVAL_MS = 25
@@ -112,7 +113,7 @@ export class SequencerScheduler {
   }
 
   private advance(): void {
-    this.nextStep = (this.nextStep + 1) % 16
+    this.nextStep = (this.nextStep + 1) % STEP_COUNT
     this.nextStepTime += this.stepDuration
   }
 

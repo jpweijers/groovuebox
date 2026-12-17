@@ -25,4 +25,4 @@ The number of steps in a track (16) is defined once, in `src/domain/steps.ts`. `
 
 ## Steps
 
-- [ ] **1.** Add `src/domain/steps.ts` and use `STEP_COUNT` for the `steps` array in `src/domain/create.ts` and for the wrap-around in `advance()` in `src/audio/SequenceScheduler.ts`. (check: `! grep -nE "length: 16|% 16" src/domain/create.ts src/audio/SequenceScheduler.ts && pnpm check`)
+- [x] **1.** Add `src/domain/steps.ts` and use `STEP_COUNT` for the `steps` array in `src/domain/create.ts` and for the wrap-around in `advance()` in `src/audio/SequenceScheduler.ts`. (check: `! grep -nE "length: 16|% 16" src/domain/create.ts src/audio/SequenceScheduler.ts && pnpm check`)
