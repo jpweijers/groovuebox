@@ -1,7 +1,7 @@
 ---
 id: 10
 title: "Fix misleading names: SequencerScheduler and wave"
-status: open
+status: spec'd
 created: 2026-12-17
 updated: 2026-12-17
 ---
