@@ -73,6 +73,18 @@ class AudioEngine {
     }
   }
 
+  /**
+   * Loads a sample and keeps it, so that playing it later does not fetch it again.
+   * Needs no click: it creates no `AudioContext`.
+   */
+  async loadSample(url: string): Promise<AudioBuffer> {
+    await this.loadOnce(url, async () => {
+      this.samples.set(url, await fetchSample(url))
+    })
+
+    return this.samples.get(url)!
+  }
+
   playSample(hit: ScheduledHit): void {
     const { trackId, time, chokeGroup } = hit
     const channel = this.channels.get(trackId)
@@ -148,13 +160,7 @@ class AudioEngine {
     await this.loadOnce(bitcrusherUrl, () => context.audioWorklet.addModule(bitcrusherUrl))
 
     const urls = (this.state?.tracks ?? []).map((track) => track.sampleUrl).filter(Boolean)
-    await Promise.all(
-      urls.map((url) =>
-        this.loadOnce(url, async () => {
-          this.samples.set(url, await fetchSample(context, url))
-        }),
-      ),
-    )
+    await Promise.all(urls.map((url) => this.loadSample(url)))
   }
 
   private loadOnce(url: string, load: () => Promise<void>): Promise<void> {
@@ -176,14 +182,17 @@ function isAudible(track: Track, soloedTrackIds: string[]): boolean {
   return soloedTrackIds.length > 0 ? soloedTrackIds.includes(track.id) : !track.muted
 }
 
-async function fetchSample(context: AudioContext, url: string): Promise<AudioBuffer> {
+/** Decoded without an `AudioContext`, which browsers only allow after a click. */
+async function fetchSample(url: string): Promise<AudioBuffer> {
   const response = await fetch(url)
 
   if (!response.ok) {
     throw new Error(`Could not load sample from "${url}"`)
   }
 
-  return context.decodeAudioData(await response.arrayBuffer())
+  // Any context can decode. The sample rate is only that of the decoded buffer: playing converts it
+  const decoder = new OfflineAudioContext(1, 1, 44_100)
+  return decoder.decodeAudioData(await response.arrayBuffer())
 }
 
 function createReverbImpulse(context: AudioContext): AudioBuffer {

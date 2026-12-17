@@ -226,6 +226,107 @@ describe('Clear All', () => {
   })
 })
 
+describe('the current hits', () => {
+  /** Lets the clock run, so that hits become due and are heard. */
+  function listen(seconds: number) {
+    const context = FakeAudioContext.current
+    for (let elapsed = 0; elapsed < seconds; elapsed += 0.025) {
+      context.currentTime += 0.025
+      vi.advanceTimersByTime(25)
+    }
+  }
+
+  const hitTracks = () => Object.keys(groovebox!.state.value.currentHits)
+
+  it('has the hit of a track from the moment it is heard', async () => {
+    groovebox = await openWith(
+      savedGroovebox(({ tracks }) => {
+        tracks[0]!.steps[0]!.active = true
+        tracks[0]!.pitch = 12
+        tracks[0]!.decay = 500
+      }),
+    )
+    expect(groovebox.state.value.currentHits).toEqual({})
+
+    await groovebox.play()
+    expect(groovebox.state.value.currentHits).toEqual({})
+    listen(0.1)
+
+    expect(groovebox.state.value.currentHits).toEqual({
+      [groovebox.state.value.tracks[0]!.id]: {
+        startedAt: expect.any(Number),
+        pitch: 12,
+        decay: 500,
+      },
+    })
+  })
+
+  it('has the hit of a muted track too', async () => {
+    groovebox = await openWith(
+      savedGroovebox(({ tracks }) => {
+        tracks[0]!.steps[0]!.active = true
+        tracks[0]!.muted = true
+      }),
+    )
+    await groovebox.play()
+    listen(0.1)
+
+    expect(hitTracks()).toEqual([groovebox.state.value.tracks[0]!.id])
+  })
+
+  it('clears on stop', async () => {
+    groovebox = await openWith(savedGroovebox(({ tracks }) => (tracks[0]!.steps[0]!.active = true)))
+    await groovebox.play()
+    listen(0.1)
+    expect(hitTracks()).toHaveLength(1)
+
+    groovebox.stop()
+
+    expect(groovebox.state.value.currentHits).toEqual({})
+  })
+
+  it('clears on Clear All', async () => {
+    groovebox = await openWith(savedGroovebox(({ tracks }) => (tracks[0]!.steps[0]!.active = true)))
+    await groovebox.play()
+    listen(0.1)
+    expect(hitTracks()).toHaveLength(1)
+
+    groovebox.resetAllTracks()
+
+    expect(groovebox.state.value.currentHits).toEqual({})
+  })
+
+  it('clears a track that is choked by another one in its group', async () => {
+    groovebox = await openWith(
+      savedGroovebox(({ tracks }) => {
+        tracks[3]!.steps[0]!.active = true // Open Hat
+        tracks[2]!.steps[1]!.active = true // Close Hat
+      }),
+    )
+    const [, , closeHat, openHat] = groovebox.state.value.tracks
+    await groovebox.play()
+
+    listen(0.1)
+    expect(hitTracks()).toEqual([openHat!.id])
+
+    listen(0.2)
+    expect(hitTracks()).toEqual([closeHat!.id])
+  })
+
+  it('leaves tracks outside the choke group alone', async () => {
+    groovebox = await openWith(
+      savedGroovebox(({ tracks }) => {
+        tracks[0]!.steps[0]!.active = true // Kick
+        tracks[2]!.steps[1]!.active = true // Close Hat
+      }),
+    )
+    await groovebox.play()
+    listen(0.3)
+
+    expect(hitTracks()).toHaveLength(2)
+  })
+})
+
 describe('mute and solo', () => {
   async function openAndListen(change?: (saved: PersistedState) => void) {
     groovebox = await openWith(savedGroovebox(change))

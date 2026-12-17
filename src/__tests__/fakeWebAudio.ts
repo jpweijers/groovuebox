@@ -53,7 +53,10 @@ export class FakeDelay extends FakeNode {
 
 export class FakeSource extends FakeNode {
   readonly playbackRate = new FakeParam(1)
-  buffer: unknown = null
+  /** Like a browser: playing a buffer empties the arrays its `getChannelData` gave out before. */
+  set buffer(buffer: { acquire?: () => void } | null) {
+    buffer?.acquire?.()
+  }
   startedAt: number | null = null
   stoppedAt: number | null = null
   start(time: number) {
@@ -157,9 +160,34 @@ export class FakeAudioContext {
   }
 }
 
+/** Decodes without playing, so it needs no click. Only that is faked: it has no output. */
+export class FakeOfflineAudioContext {
+  static instances: FakeOfflineAudioContext[] = []
+
+  constructor() {
+    FakeOfflineAudioContext.instances.push(this)
+  }
+
+  /** A tenth of a second at a steady half of full scale: bars of a known height. */
+  async decodeAudioData() {
+    let channel = new Float32Array(640).fill(0.5)
+    return {
+      numberOfChannels: 1,
+      length: 640,
+      sampleRate: 6400,
+      getChannelData: () => channel,
+      acquire: () => {
+        channel = structuredClone(channel, { transfer: [channel.buffer] })
+      },
+    }
+  }
+}
+
 export function installFakeWebAudio(): void {
   FakeAudioContext.instances = []
+  FakeOfflineAudioContext.instances = []
   vi.stubGlobal('AudioContext', FakeAudioContext)
+  vi.stubGlobal('OfflineAudioContext', FakeOfflineAudioContext)
   vi.stubGlobal('AudioWorkletNode', FakeWorkletNode)
   vi.stubGlobal(
     'fetch',

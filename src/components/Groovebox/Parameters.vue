@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import HardwareDisplay from '@/components/Hardware/HardwareDisplay.vue'
 import { useGroovebox } from '@/composables/useGroovebox.ts'
+import { useWaveform } from '@/composables/useWaveform.ts'
 import { computed, ref } from 'vue'
 import HardwareEncoder from '@/components/Hardware/HardwareEncoder.vue'
 import HardwareButton from '@/components/Hardware/HardwareButton.vue'
@@ -101,8 +102,9 @@ const trackNumber = computed(() =>
 
 const trackName = computed(() => (page.value.global ? 'Global' : selectedTrack.value.name))
 
-const wave = computed(() =>
-  page.value.global ? [] : [18, 34, 70, 92, 72, 48, 26, 14, 10, 52, 82, 44, 22, 12],
+const { bars: wave, lit } = useWaveform(
+  () => (page.value.global ? null : selectedTrack.value),
+  () => state.value.currentHits[selectedTrack.value.id],
 )
 </script>
 
@@ -112,6 +114,7 @@ const wave = computed(() =>
       :track="trackNumber"
       :trackName="trackName"
       :wave="wave"
+      :lit="lit"
       :bpm="state.tempo"
       :params="params"
     />

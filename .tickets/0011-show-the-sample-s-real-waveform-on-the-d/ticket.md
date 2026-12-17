@@ -1,7 +1,7 @@
 ---
 id: 11
 title: Show the sample's real waveform on the display
-status: spec'd
+status: done
 created: 2026-12-17
 updated: 2026-12-17
 ---

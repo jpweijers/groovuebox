@@ -1,6 +1,7 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
+import { FakeAudioContext, installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
 
 beforeEach(() => {
   vi.resetModules()
@@ -9,6 +10,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -69,6 +71,24 @@ async function openPage(page: string) {
   return { wrapper, settings, knobs, snapshot: () => JSON.parse(JSON.stringify(settings)) }
 }
 
+async function openWaveformDisplay() {
+  const { useGroovebox } = await import('@/composables/useGroovebox.ts')
+  const { default: Parameters } = await import('@/components/Groovebox/Parameters.vue')
+  const groovebox = useGroovebox()
+  const wrapper = mount(Parameters)
+  await flushPromises()
+
+  /** The heights of the bars, in percent. */
+  const bars = () =>
+    wrapper
+      .findAll('.wave i')
+      .map((bar) => Number.parseFloat((bar.element as HTMLElement).style.height))
+  return { wrapper, groovebox, bars }
+}
+
+/** What `dimmed()` is when all 64 bars are dim, or when none is. */
+const allBars = (dim: boolean) => Array.from({ length: 64 }, () => dim)
+
 describe('Parameters', () => {
   const cases = Object.entries(PAGES).flatMap(([page, knobs]) =>
     knobs.flatMap((knob, index) =>
@@ -117,5 +137,209 @@ describe('Parameters', () => {
       'ATTACK0.18s',
       'RELEASE0.19s',
     ])
+  })
+
+  describe('waveform', () => {
+    const openDisplay = openWaveformDisplay
+
+    // The fake sample is a steady 0.5. The first bars are still in the attack
+    const MIDDLE = 40
+
+    it('shows 64 bars of the selected track at its volume', async () => {
+      const { groovebox, bars } = await openDisplay()
+      groovebox.state.value.tracks[0]!.volume = 1
+      groovebox.state.value.tracks[1]!.volume = 0.5
+      await flushPromises()
+
+      expect(bars()).toHaveLength(64)
+      expect(bars()[MIDDLE]).toBeCloseTo(50)
+
+      groovebox.selectTrack(1)
+      await flushPromises()
+      expect(bars()[MIDDLE]).toBeCloseTo(25)
+
+      groovebox.state.value.tracks[1]!.volume = 1
+      await flushPromises()
+      expect(bars()[MIDDLE]).toBeCloseTo(50)
+    })
+
+    it('is empty on the COMP page', async () => {
+      const { wrapper, bars } = await openDisplay()
+      expect(bars()).toHaveLength(64)
+
+      const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'COMP')!
+      await button.trigger('click')
+
+      expect(bars()).toEqual([])
+    })
+
+    it('is empty for a track without a sample', async () => {
+      const { groovebox, bars } = await openDisplay()
+
+      groovebox.selectTrack(6)
+      await flushPromises()
+
+      expect(groovebox.selectedTrack.value.name).toBe('Track 7')
+      expect(bars()).toEqual([])
+    })
+
+    it('is empty when the sample cannot be loaded, without an error', async () => {
+      vi.mocked(fetch).mockRejectedValue(new Error('offline'))
+      const { bars } = await openDisplay()
+
+      expect(bars()).toEqual([])
+    })
+
+    it('loads only the selected track at first', async () => {
+      await openDisplay()
+
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('sweep', () => {
+    async function openHit(hit: { pitch: number; decay: number } = { pitch: 0, decay: 2000 }) {
+      const display = await openWaveformDisplay()
+      // Only now: loading the sample needs real timers
+      vi.useFakeTimers()
+
+      const { groovebox } = display
+      const trackId = groovebox.selectedTrack.value.id
+      const start = () => {
+        groovebox.state.value.currentHits[trackId] = { startedAt: performance.now(), ...hit }
+      }
+
+      const dimmed = () => display.wrapper.findAll('.wave i').map((bar) => bar.classes('dim'))
+      const run = async (milliseconds: number) => {
+        vi.advanceTimersByTime(milliseconds)
+        await nextTick()
+      }
+
+      return { ...display, start, dimmed, run }
+    }
+
+    // The fake sample lasts 100 ms
+
+    it('has all bars bright without a hit', async () => {
+      const { dimmed } = await openHit()
+
+      expect(dimmed()).toEqual(allBars(false))
+    })
+
+    it('dims all bars when a hit starts', async () => {
+      const { start, dimmed, run } = await openHit()
+
+      start()
+      await run(0)
+
+      expect(dimmed()).toEqual(allBars(true))
+    })
+
+    it('brightens the bars from left to right as the hit plays', async () => {
+      const { start, dimmed, run } = await openHit()
+
+      start()
+      await nextTick()
+      await run(50)
+
+      expect(
+        dimmed()
+          .slice(0, 24)
+          .every((bar) => !bar),
+      ).toBe(true)
+      expect(
+        dimmed()
+          .slice(40)
+          .every((bar) => bar),
+      ).toBe(true)
+    })
+
+    it('has all bars bright when the sample has ended', async () => {
+      const { start, dimmed, run } = await openHit()
+
+      start()
+      await nextTick()
+      await run(150)
+
+      expect(dimmed()).toEqual(allBars(false))
+    })
+
+    it('has all bars bright when the decay has ended', async () => {
+      const { start, dimmed, run } = await openHit({ pitch: 0, decay: 20 })
+
+      start()
+      await nextTick()
+      await run(10)
+      expect(dimmed().some((bar) => bar)).toBe(true)
+
+      await run(30)
+      expect(dimmed()).toEqual(allBars(false))
+    })
+
+    it('has all bars bright when the groovebox stops', async () => {
+      const { groovebox, start, dimmed, run } = await openHit()
+
+      start()
+      await nextTick()
+      await run(20)
+      expect(dimmed().some((bar) => bar)).toBe(true)
+
+      groovebox.stop()
+      await nextTick()
+
+      expect(dimmed()).toEqual(allBars(false))
+    })
+
+    it('starts again with a new hit', async () => {
+      const { start, dimmed, run } = await openHit()
+
+      start()
+      await nextTick()
+      await run(150)
+      start()
+      await nextTick()
+      await run(0)
+
+      expect(dimmed()).toEqual(allBars(true))
+    })
+
+    it('still sweeps and follows the volume once the sample has been played', async () => {
+      const { groovebox, start, bars, dimmed, run } = await openHit()
+      groovebox.toggleStep(groovebox.selectedTrack.value.id, 0)
+      await groovebox.play()
+      expect(FakeAudioContext.current.sources).toHaveLength(1)
+      groovebox.stop()
+
+      start()
+      await nextTick()
+      await run(20)
+      expect(dimmed().some((bar) => bar)).toBe(true)
+
+      groovebox.selectedTrack.value.volume = 0.5
+      await nextTick()
+      expect(bars()[40]).toBeCloseTo(25)
+    })
+
+    it('finishes the sweep after a visit to the COMP page', async () => {
+      const { wrapper, start, dimmed, run } = await openHit()
+      const open = (page: string) =>
+        wrapper
+          .findAll('button')
+          .find((button) => button.text() === page)!
+          .trigger('click')
+
+      start()
+      await nextTick()
+      await run(20)
+      await open('COMP')
+      await run(20)
+      await open('Mix')
+      await run(20)
+      expect(dimmed()).toHaveLength(64)
+      expect(dimmed().some((bar) => bar)).toBe(true)
+
+      await run(100)
+      expect(dimmed()).toEqual(allBars(false))
+    })
   })
 })

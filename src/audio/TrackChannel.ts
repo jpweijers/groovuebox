@@ -5,7 +5,9 @@ import {
 } from '@/domain/sound-parameters.ts'
 import type { TimeDivision } from '@/domain/time-division.interface.ts'
 
-const ATTACK_SECONDS = 0.002
+export const ATTACK_SECONDS = 0.002
+/** The filter's Q, in dB, which is what a Web Audio lowpass filter takes. */
+export const FILTER_Q = 0.7
 const RELEASE_SECONDS = 0.005
 
 /** Moves to a new value quickly, but gradually enough not to click. */
@@ -83,7 +85,7 @@ export class TrackChannel {
     this.filter = context.createBiquadFilter()
     this.filter.type = 'lowpass'
     this.filter.frequency.value = TRACK_PARAMETERS.filter.default
-    this.filter.Q.value = 0.7
+    this.filter.Q.value = FILTER_Q
 
     this.volume = context.createGain()
     this.panner = context.createStereoPanner()
@@ -248,7 +250,7 @@ function delaySeconds(division: TimeDivision, tempo: number): number {
   }
 }
 
-function createDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
+export function createDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
   const sampleCount = 2048
   const curve = new Float32Array(sampleCount)
 

@@ -48,11 +48,11 @@ The display shows the real waveform of the selected track's sample, reshaped by 
 
 ## Steps
 
-- [ ] **1.** Add `src/audio/waveform.ts`, which turns a sample into 64 bar heights, with volume, pitch and decay. (check: new `waveform.spec.ts`: a known signal gives the expected heights, half volume halves them, an octave up empties the right half, a short decay silences the end)
-- [ ] **2.** Add the crusher and drive to the waveform, sharing `createDistortionCurve`. (check: `waveform.spec.ts`: 1 bit silences quiet parts, a higher rate holds samples, drive raises quiet parts)
-- [ ] **3.** Add the lowpass filter to the waveform, sharing its Q with `TrackChannel.ts`. (check: `waveform.spec.ts`: a low cutoff nearly removes a high tone and keeps a low one)
-- [ ] **4.** Let `AudioEngine` load one sample on request, without creating an `AudioContext`, and decode all samples with an `OfflineAudioContext`. (check: new `AudioEngine.spec.ts`: loading creates no `AudioContext`, and Play afterwards does not fetch that sample again; `useGroovebox.spec.ts` still passes)
-- [ ] **5.** Add `useWaveform` and use it in `Parameters.vue` instead of the hard-coded list. In `HardwareDisplay.vue`, let the bars fill the width and key them by index, because heights can repeat. (check: `Parameters.spec.ts`: the bars follow the selected track and its volume, and are empty on COMP, for Track 7 and after a failed load)
-- [ ] **6.** Add `onHit` to `SequenceScheduler`. (check: `SequenceScheduler.spec.ts`: it fires at the hit's time including offset, and not after `stop`)
-- [ ] **7.** Keep the current hit per track in `RuntimeState`; clear it on stop, on Clear All and when the track is choked. (check: `useGroovebox.spec.ts`: one test for each of those cases)
-- [ ] **8.** Sweep the bars during a hit. (check: `Parameters.spec.ts`: halfway through a hit the left half is bright and the right half dim, and all bars are bright after it ends and after Stop; then `pnpm check`)
+- [x] **1.** Add `src/audio/waveform.ts`, which turns a sample into 64 bar heights, with volume, pitch and decay. (check: new `waveform.spec.ts`: a known signal gives the expected heights, half volume halves them, an octave up empties the right half, a short decay silences the end)
+- [x] **2.** Add the crusher and drive to the waveform, sharing `createDistortionCurve`. (check: `waveform.spec.ts`: 1 bit silences quiet parts, a higher rate holds samples, drive raises quiet parts)
+- [x] **3.** Add the lowpass filter to the waveform, sharing its Q with `TrackChannel.ts`. (check: `waveform.spec.ts`: a low cutoff nearly removes a high tone and keeps a low one)
+- [x] **4.** Let `AudioEngine` load one sample on request, without creating an `AudioContext`, and decode all samples with an `OfflineAudioContext`. (check: new `AudioEngine.spec.ts`: loading creates no `AudioContext`, and Play afterwards does not fetch that sample again; `useGroovebox.spec.ts` still passes)
+- [x] **5.** Add `useWaveform` and use it in `Parameters.vue` instead of the hard-coded list. In `HardwareDisplay.vue`, let the bars fill the width and key them by index, because heights can repeat. (check: `Parameters.spec.ts`: the bars follow the selected track and its volume, and are empty on COMP, for Track 7 and after a failed load)
+- [x] **6.** Add `onHit` to `SequenceScheduler`. (check: `SequenceScheduler.spec.ts`: it fires at the hit's time including offset, and not after `stop`)
+- [x] **7.** Keep the current hit per track in `RuntimeState`; clear it on stop, on Clear All and when the track is choked. (check: `useGroovebox.spec.ts`: one test for each of those cases)
+- [x] **8.** Sweep the bars during a hit. (check: `Parameters.spec.ts`: halfway through a hit the left half is bright and the right half dim, and all bars are bright after it ends and after Stop; then `pnpm check`)

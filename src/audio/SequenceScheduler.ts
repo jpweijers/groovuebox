@@ -10,6 +10,8 @@ type SchedulerOptions = {
   getTempo: () => number
   getTracks: () => Track[]
   onStep: (step: number) => void
+  /** A hit is heard: at its own time, so swing and offset are included. */
+  onHit?: (hit: ScheduledHit) => void
 }
 
 export class SequenceScheduler {
@@ -86,15 +88,29 @@ export class SequenceScheduler {
 
       if (!step?.active || !track.sampleUrl) continue
 
-      this.scheduledHits.push({
+      const hit: ScheduledHit = {
         trackId: track.id,
         time: this.getTrackHitTime(track, stepIndex, straightTime),
         chokeGroup: track.chokeGroup,
         velocity: step.velocity,
         pitch: track.pitch,
         decay: track.decay,
-      })
+      }
+
+      this.scheduledHits.push(hit)
+      this.scheduleVisibleHit(hit)
     }
+  }
+
+  private scheduleVisibleHit(hit: ScheduledHit): void {
+    const delay = Math.max(0, (hit.time - audioEngine.currentTime) * 1000)
+
+    const timer = setTimeout(() => {
+      this.visualTimers.delete(timer)
+      this.options.onHit?.(hit)
+    }, delay)
+
+    this.visualTimers.add(timer)
   }
 
   private scheduleVisibleStep(stepIndex: number, straightTime: number): void {

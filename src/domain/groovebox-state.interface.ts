@@ -8,9 +8,19 @@ export interface PersistedState {
   compression: Compression
 }
 
+/** The hit of a track that is sounding, as it was when it started. */
+export interface CurrentHit {
+  /** `performance.now()` at the moment the hit was heard. */
+  startedAt: number
+  pitch: number
+  decay: number
+}
+
 export interface RuntimeState {
   isPlaying: boolean
   currentStep: number
+  /** By track id. A track plays one hit at a time. */
+  currentHits: Record<string, CurrentHit>
   soloedTrackIds: string[]
 }
 

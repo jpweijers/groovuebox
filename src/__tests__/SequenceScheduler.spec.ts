@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { audioEngine } from '@/audio/AudioEngine'
+import { audioEngine, type ScheduledHit } from '@/audio/AudioEngine'
 import { SequenceScheduler } from '@/audio/SequenceScheduler'
 import { createGroovebox } from '@/domain/create.ts'
 import type { Track } from '@/domain/track.interface.ts'
@@ -11,12 +11,14 @@ let now: number
 let hits: { requestedAt: number; time: number }[]
 let scheduler: SequenceScheduler
 let onStep: ReturnType<typeof vi.fn<(step: number) => void>>
+let onHit: ReturnType<typeof vi.fn<(hit: ScheduledHit) => void>>
 
 beforeEach(() => {
   vi.useFakeTimers()
   now = 0
   hits = []
   onStep = vi.fn<(step: number) => void>()
+  onHit = vi.fn<(hit: ScheduledHit) => void>()
   vi.spyOn(audioEngine, 'currentTime', 'get').mockImplementation(() => now)
   vi.spyOn(audioEngine, 'playSample').mockImplementation(({ time }) => {
     hits.push({ requestedAt: now, time })
@@ -33,7 +35,12 @@ function play(settings: Partial<Track>, activeSteps: number[], seconds = 1.9) {
   const track: Track = { ...createGroovebox().tracks[0]!, ...settings }
   for (const step of activeSteps) track.steps[step]!.active = true
 
-  scheduler = new SequenceScheduler({ getTempo: () => TEMPO, getTracks: () => [track], onStep })
+  scheduler = new SequenceScheduler({
+    getTempo: () => TEMPO,
+    getTracks: () => [track],
+    onStep,
+    onHit,
+  })
   scheduler.start()
   advance(seconds)
 }
@@ -88,6 +95,48 @@ describe('SequenceScheduler', () => {
 
     expect(hits).toHaveLength(count)
     expect(onStep).toHaveBeenLastCalledWith(0)
+  })
+
+  describe('onHit', () => {
+    it('fires when the hit is heard, offset included', () => {
+      // The step is due at 0.05 s, the hit 50 ms later
+      play({ offset: 50 }, [0], 0)
+      advance(0.075)
+      expect(onStep).toHaveBeenCalledWith(0)
+      expect(onHit).not.toHaveBeenCalled()
+
+      advance(0.05)
+      expect(onHit).toHaveBeenCalledTimes(1)
+      expect(onHit).toHaveBeenCalledWith(expect.objectContaining({ time: 0.1 }))
+    })
+
+    it('tells which track was hit', () => {
+      play({ id: 'kick' }, [0], 0.2)
+
+      expect(onHit).toHaveBeenCalledWith(expect.objectContaining({ trackId: 'kick' }))
+    })
+
+    it('fires early for an early offset', () => {
+      play({ offset: -50 }, [0], 0)
+
+      advance(0.075)
+      expect(onHit).toHaveBeenCalledTimes(1)
+      expect(onHit).toHaveBeenCalledWith(expect.objectContaining({ time: 0.05 }))
+    })
+
+    it('does not fire after stop', () => {
+      play({}, ALL_STEPS, 0)
+      scheduler.stop()
+      advance(1)
+
+      expect(onHit).not.toHaveBeenCalled()
+    })
+
+    it('does not fire for tracks without a sample', () => {
+      play({ sampleUrl: '' }, [0, 1])
+
+      expect(onHit).not.toHaveBeenCalled()
+    })
   })
 
   describe('requests every hit before it is due', () => {

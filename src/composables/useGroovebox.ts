@@ -22,7 +22,12 @@ import { useStorage } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 
 const persistedState = useStorage<PersistedState>('groovebox', createGroovebox())
-const runtimeState = ref<RuntimeState>({ isPlaying: false, currentStep: 0, soloedTrackIds: [] })
+const runtimeState = ref<RuntimeState>({
+  isPlaying: false,
+  currentStep: 0,
+  currentHits: {},
+  soloedTrackIds: [],
+})
 
 // Saved grooveboxes can predate a sound parameter or its current limits
 persistedState.value.compression = toCompression(persistedState.value.compression)
@@ -40,6 +45,18 @@ const scheduler = new SequenceScheduler({
   getTracks: () => persistedState.value.tracks,
   onStep: (step: number) => {
     runtimeState.value.currentStep = step
+  },
+  onHit: ({ trackId, chokeGroup, pitch, decay }) => {
+    const hits = runtimeState.value.currentHits
+
+    // The engine cuts off the others in the group at this moment too
+    if (chokeGroup) {
+      for (const track of persistedState.value.tracks) {
+        if (track.chokeGroup === chokeGroup) delete hits[track.id]
+      }
+    }
+
+    hits[trackId] = { startedAt: performance.now(), pitch, decay }
   },
 })
 
@@ -75,6 +92,7 @@ export function useGroovebox() {
     runtimeState.value = {
       isPlaying: false,
       currentStep: 0,
+      currentHits: {},
       soloedTrackIds: [],
     }
   }
@@ -96,6 +114,7 @@ export function useGroovebox() {
     scheduler.stop()
     audioEngine.stop()
     runtimeState.value.isPlaying = false
+    runtimeState.value.currentHits = {}
   }
 
   function findTrack(id: string): Track | undefined {

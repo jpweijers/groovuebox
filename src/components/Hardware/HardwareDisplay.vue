@@ -5,6 +5,8 @@ defineProps<{
   track: string
   trackName: string
   wave: number[]
+  /** How many bars, from the left, are at full brightness. The rest are dim. */
+  lit: number
   bpm: number
   params: { name: string; value: number | string }[]
 }>()
@@ -26,7 +28,12 @@ function formatTrackNumber(track: string) {
       </div>
 
       <div class="wave">
-        <i v-for="bar in wave" :style="`height: ${bar}%`" :key="bar"></i>
+        <i
+          v-for="(bar, index) in wave"
+          :style="`height: ${bar}%`"
+          :class="{ dim: index >= lit }"
+          :key="index"
+        ></i>
       </div>
 
       <div class="display__params">
@@ -62,15 +69,20 @@ function formatTrackNumber(track: string) {
   height: 82px;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   margin: 20px 0 14px;
   border-block: 1px solid color-mix(in srgb, var(--lcd-ink) 18%, transparent);
 }
 
 .wave i {
-  width: 7px;
+  flex: 1;
+  min-width: 0;
   background: currentColor;
   opacity: 0.82;
+}
+
+.wave i.dim {
+  opacity: 0.25;
 }
 
 .display__params span {
