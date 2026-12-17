@@ -19,7 +19,7 @@ const newBpm = computed(() => {
     <div class="bpm-calculator">
       <span>BPM: {{ bpm }}</span>
       <span>PITCH: {{ pitch }}</span>
-      <output> Adjusted BMP: {{ newBpm }} </output>
+      <output> Adjusted BPM: {{ newBpm }} </output>
       <HardwareEncoder
         :model-value="bpm"
         :min="40"

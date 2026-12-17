@@ -21,4 +21,4 @@ The BPM calculator's output label reads "Adjusted BPM" instead of "Adjusted BMP"
 
 ## Steps
 
-- [ ] **1.** In `src/components/BpmCalculator.vue:22`, change "Adjusted BMP" to "Adjusted BPM". No new test. (check: `! grep -rn "BMP" src && grep -n "Adjusted BPM" src/components/BpmCalculator.vue && pnpm check`)
+- [x] **1.** In `src/components/BpmCalculator.vue:22`, change "Adjusted BMP" to "Adjusted BPM". No new test. (check: `! grep -rn "BMP" src && grep -n "Adjusted BPM" src/components/BpmCalculator.vue && pnpm check`)
