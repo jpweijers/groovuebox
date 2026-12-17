@@ -4,6 +4,7 @@ import { useGroovebox } from '@/composables/useGroovebox.ts'
 import { computed, ref } from 'vue'
 import HardwareEncoder from '@/components/Hardware/HardwareEncoder.vue'
 import HardwareButton from '@/components/Hardware/HardwareButton.vue'
+import { MAX_DELAY_FEEDBACK } from '@/domain/track.interface.ts'
 import { TIME_DIVISIONS, type TimeDivision } from '@/domain/time-division.interface.ts'
 
 const {
@@ -243,7 +244,7 @@ const wave = computed(() => {
         :model-value="selectedTrack.delayFeedback"
         :default-value="0"
         :min="0"
-        :max="1"
+        :max="MAX_DELAY_FEEDBACK"
         :step="0.01"
         @update:model-value="(pan) => setTrackDelayFeedback(selectedTrack.id, pan)"
         @change="(pan) => setTrackDelayFeedback(selectedTrack.id, pan)"
@@ -251,7 +252,7 @@ const wave = computed(() => {
       <HardwareEncoder
         :model-value="delayDivisionIndex"
         :default-value="0"
-        :min="-1"
+        :min="0"
         :max="TIME_DIVISIONS.length - 1"
         :step="1"
         @update:model-value="updateDelayDivision"
@@ -272,8 +273,8 @@ const wave = computed(() => {
       />
       <HardwareEncoder
         :model-value="selectedTrack.sampleRateReduction"
-        :default-value="0"
-        :min="0"
+        :default-value="1"
+        :min="1"
         :max="32"
         :step="1"
         @update:model-value="
@@ -301,7 +302,7 @@ const wave = computed(() => {
       />
       <HardwareEncoder
         :model-value="state.compression.ratio"
-        :default-value="4"
+        :default-value="2"
         :min="1"
         :max="20"
         :step="1"

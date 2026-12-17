@@ -7,7 +7,7 @@ import type {
 import { SequencerScheduler } from '@/audio/SequenceScheduler.ts'
 import { audioEngine } from '@/audio/AudioEngine.ts'
 import type { ChokeGroup } from '@/domain/choke-groups.enum.ts'
-import type { Track } from '@/domain/track.interface.ts'
+import { MAX_DELAY_FEEDBACK, type Track } from '@/domain/track.interface.ts'
 import { useStorage } from '@vueuse/core'
 import { computed, ref } from 'vue'
 import type { TimeDivision } from '@/domain/time-division.interface.ts'
@@ -17,7 +17,7 @@ const runtimeState = ref<RuntimeState>({ isPlaying: false, currentStep: 0, soloe
 
 persistedState.value.compression ??= {
   threshold: -18,
-  ratio: 4,
+  ratio: 2,
   attack: 0.01,
   release: 0.25,
 }
@@ -32,10 +32,10 @@ for (const track of persistedState.value.tracks) {
   track.distortion ??= 0
   track.reverb ??= 0
   track.delay ??= 0
-  track.delayFeedback ??= 0.35
+  track.delayFeedback = Math.min(MAX_DELAY_FEEDBACK, track.delayFeedback ?? 0.35)
   track.delayDivision ??= '1/4'
   track.bitDepth ??= 16
-  track.sampleRateReduction ??= 0
+  track.sampleRateReduction = Math.max(1, track.sampleRateReduction ?? 1)
 }
 
 const state = computed<GrooveBoxState>(() => ({ ...persistedState.value, ...runtimeState.value }))
@@ -168,7 +168,11 @@ export function useGroovebox() {
 
   function setBpm(bpm: number): void {
     persistedState.value.tempo = Math.min(240, Math.max(40, Math.round(bpm)))
-    audioEngine.setBpm(bpm)
+    audioEngine.setBpm(persistedState.value.tempo)
+
+    for (const track of persistedState.value.tracks) {
+      audioEngine.setTrackDelayTime(track.id, track.delayDivision)
+    }
   }
 
   function toggleMute(id: string): void {

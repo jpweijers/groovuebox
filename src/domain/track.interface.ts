@@ -1,6 +1,9 @@
 import type { ChokeGroup } from '@/domain/choke-groups.enum.ts'
 import type { TimeDivision } from '@/domain/time-division.interface.ts'
 
+// Below 1 so that echoes always fade out
+export const MAX_DELAY_FEEDBACK = 0.95
+
 export interface Step {
   active: boolean
   velocity: number

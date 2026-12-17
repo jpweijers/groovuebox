@@ -55,6 +55,6 @@ function createTrack({ name, url, chokeGroup }: CreateTrackInput): Track {
     delayFeedback: 0,
     delayDivision: '1/4',
     bitDepth: 16,
-    sampleRateReduction: 0,
+    sampleRateReduction: 1,
   }
 }

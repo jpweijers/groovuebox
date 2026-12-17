@@ -1,5 +1,6 @@
 import type { ChokeGroup } from '@/domain/choke-groups.enum.ts'
 import type { TimeDivision } from '@/domain/time-division.interface.ts'
+import { MAX_DELAY_FEEDBACK } from '@/domain/track.interface.ts'
 import bitcrusherUrl from '@/audio/Bitcrusher.ts?worker&url'
 import type { Compression } from '@/domain/groovebox-state.interface.ts'
 
@@ -249,7 +250,7 @@ class AudioEngine {
 
     if (!delay) return
 
-    const safeAmount = Math.min(1, Math.max(0, amount))
+    const safeAmount = Math.min(MAX_DELAY_FEEDBACK, Math.max(0, amount))
 
     delay.gain.cancelScheduledValues(context.currentTime)
     delay.gain.setTargetAtTime(safeAmount, context.currentTime, 0.01)
