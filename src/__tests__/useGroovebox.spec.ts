@@ -109,6 +109,19 @@ describe('opening a saved groovebox', () => {
   })
 })
 
+describe('the selected track', () => {
+  it('follows the selection and goes back to Kick on Clear All', async () => {
+    groovebox = await openWith(savedGroovebox())
+    expect(groovebox.selectedTrack.value.name).toBe('Kick')
+
+    groovebox.selectTrack(2)
+    expect(groovebox.selectedTrack.value.name).toBe('Close Hat')
+
+    groovebox.resetAllTracks()
+    expect(groovebox.selectedTrack.value.name).toBe('Kick')
+  })
+})
+
 describe('setting the tempo', () => {
   it('keeps the tempo between 40 and 240', async () => {
     groovebox = await openWith(savedGroovebox())

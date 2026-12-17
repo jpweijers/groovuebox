@@ -27,5 +27,5 @@ The selected track is looked up once, in `useGroovebox`. `Parameters.vue`, `Trac
 
 ## Steps
 
-- [ ] **1.** In `src/__tests__/useGroovebox.spec.ts`, add a test that `selectedTrack` is Kick at first, Close Hat after `selectTrack(2)`, and Kick again after `resetAllTracks()`. Then add `selectedTrack` to `src/composables/useGroovebox.ts` and return it. (check: `pnpm test:unit --run src/__tests__/useGroovebox.spec.ts && pnpm check`)
-- [ ] **2.** Use `selectedTrack` from `useGroovebox()` in `Parameters.vue`, `Tracks.vue` and `Sequencer.vue`. Remove their own lookups, and the `computed` import from `Tracks.vue` and `Sequencer.vue`. (check: `! grep -rnE "tracks\[state|currentTrack" src/components && pnpm check && pnpm build`)
+- [x] **1.** In `src/__tests__/useGroovebox.spec.ts`, add a test that `selectedTrack` is Kick at first, Close Hat after `selectTrack(2)`, and Kick again after `resetAllTracks()`. Then add `selectedTrack` to `src/composables/useGroovebox.ts` and return it. (check: `pnpm test:unit --run src/__tests__/useGroovebox.spec.ts && pnpm check`)
+- [x] **2.** Use `selectedTrack` from `useGroovebox()` in `Parameters.vue`, `Tracks.vue` and `Sequencer.vue`. Remove their own lookups, and the `computed` import from `Tracks.vue` and `Sequencer.vue`. (check: `! grep -rnE "tracks\[state|currentTrack" src/components && pnpm check && pnpm build`)

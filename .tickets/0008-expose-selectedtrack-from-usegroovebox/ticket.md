@@ -1,7 +1,7 @@
 ---
 id: 8
 title: Expose selectedTrack from useGroovebox
-status: spec'd
+status: done
 created: 2026-12-17
 updated: 2026-12-17
 ---

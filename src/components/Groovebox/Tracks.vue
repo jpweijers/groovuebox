@@ -2,12 +2,9 @@
 import HardwareSection from '@/components/Hardware/HardwareSection.vue'
 import { useGroovebox } from '@/composables/useGroovebox.ts'
 import HardwareButton, { type BacklightColor } from '@/components/Hardware/HardwareButton.vue'
-import { computed } from 'vue'
 import type { Track } from '@/domain/track.interface.ts'
 
-const { state, selectTrack, toggleMute, toggleSolo, isTrackSoloed } = useGroovebox()
-
-const selectedTrack = computed(() => state.value.tracks[state.value.selectedTrack]!)
+const { state, selectedTrack, selectTrack, toggleMute, toggleSolo, isTrackSoloed } = useGroovebox()
 
 function trackColor(track: Track): BacklightColor {
   if (isTrackSoloed(track.id)) return 'red'

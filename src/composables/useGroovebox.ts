@@ -31,6 +31,9 @@ for (const track of persistedState.value.tracks) {
 }
 
 const state = computed<GrooveBoxState>(() => ({ ...persistedState.value, ...runtimeState.value }))
+const selectedTrack = computed<Track>(
+  () => persistedState.value.tracks[persistedState.value.selectedTrack]!,
+)
 
 const scheduler = new SequencerScheduler({
   getTempo: () => persistedState.value.tempo,
@@ -150,6 +153,7 @@ export function useGroovebox() {
 
   return {
     state,
+    selectedTrack,
     selectTrack,
     toggleStep,
     resetAllTracks,

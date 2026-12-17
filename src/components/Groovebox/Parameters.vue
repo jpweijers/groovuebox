@@ -27,9 +27,7 @@ interface Page {
 
 const KNOBS_PER_PAGE = 4
 
-const { state, setTrackParameter, setCompressionParameter } = useGroovebox()
-
-const selectedTrack = computed(() => state.value.tracks[state.value.selectedTrack]!)
+const { state, selectedTrack, setTrackParameter, setCompressionParameter } = useGroovebox()
 
 const pages = computed<Page[]>(() => [
   { name: 'Mix', knobs: trackKnobs('volume', 'pan', 'reverb') },

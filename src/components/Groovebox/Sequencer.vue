@@ -1,12 +1,8 @@
 <script setup lang="ts">
 import { useGroovebox } from '@/composables/useGroovebox.ts'
-import { computed } from 'vue'
 import HardwareSequencerStep from '@/components/Hardware/HardwareSequencerStep.vue'
 
-const { state, toggleStep, setTrackVelocity } = useGroovebox()
-
-const currentTrack = computed(() => state.value.tracks[state.value.selectedTrack]!)
-const steps = computed(() => state.value.tracks[state.value.selectedTrack]!.steps)
+const { state, selectedTrack, toggleStep, setTrackVelocity } = useGroovebox()
 </script>
 
 <template>
@@ -14,14 +10,14 @@ const steps = computed(() => state.value.tracks[state.value.selectedTrack]!.step
     <span class="sequencer-title">SEQUENCER</span>
     <div class="steps">
       <HardwareSequencerStep
-        v-for="(step, index) in steps"
+        v-for="(step, index) in selectedTrack.steps"
         :key="index"
         :active="step.active"
         :velocity="step.velocity"
         :current="state.currentStep === index"
         :step-number="index + 1"
-        @toggle="toggleStep(currentTrack.id, index)"
-        @change-velocity="(velocity) => setTrackVelocity(currentTrack.id, index, velocity)"
+        @toggle="toggleStep(selectedTrack.id, index)"
+        @change-velocity="(velocity) => setTrackVelocity(selectedTrack.id, index, velocity)"
       />
     </div>
     <div class="beat-groups">
