@@ -14,9 +14,9 @@ defineProps<{
   }
 }>()
 
-function formatTrackNumber(track: number) {
-  if (track < 10) return `0${track}`
-  return `${track}`
+function formatTrackNumber(track: string) {
+  if (Number(track) < 10) return `0${track}`
+  return track
 }
 </script>
 
