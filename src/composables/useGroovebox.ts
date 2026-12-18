@@ -1,4 +1,5 @@
 import { createGroovebox } from '@/domain/create.ts'
+import { PRESETS, applyPreset } from '@/domain/presets.ts'
 import { TEMPO } from '@/domain/tempo.ts'
 import type {
   GrooveBoxState,
@@ -97,6 +98,12 @@ export function useGroovebox() {
     }
   }
 
+  /** Brings back the starting groove, keeping track ids so the engine keeps its channels. */
+  function resetToStartingGroove(): void {
+    persistedState.value = applyPreset(persistedState.value, PRESETS[0]!)
+    runtimeState.value.soloedTrackIds = []
+  }
+
   async function play(): Promise<void> {
     if (runtimeState.value.isPlaying) return
 
@@ -176,6 +183,7 @@ export function useGroovebox() {
     selectTrack,
     toggleStep,
     resetAllTracks,
+    resetToStartingGroove,
     play,
     stop,
     setTrackParameter,

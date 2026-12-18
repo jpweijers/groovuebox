@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { createGroovebox } from '@/domain/create.ts'
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
 import {
@@ -223,6 +224,88 @@ describe('Clear All', () => {
     expect(oldCrushers.every((crusher) => crusher.stopped)).toBe(true)
     expect(fetch).toHaveBeenCalledTimes(6)
     expect(FakeAudioContext.instances).toHaveLength(1)
+  })
+})
+
+describe('Reset to the starting groove', () => {
+  function wrecked(saved: PersistedState) {
+    saved.tempo = 200
+    saved.compression = { threshold: -50, ratio: 20, attack: 0.5, release: 0.9, makeup: 12 }
+    for (const track of saved.tracks) {
+      track.steps = track.steps.map(() => ({ active: false, velocity: 1 }))
+      track.muted = true
+      track.distortion = 1
+    }
+  }
+
+  it('keeps playing, with the scheduler still running', async () => {
+    groovebox = await openWith(savedGroovebox(wrecked))
+    await groovebox.play()
+    const context = FakeAudioContext.current
+
+    groovebox.resetToStartingGroove()
+
+    expect(groovebox.state.value.isPlaying).toBe(true)
+    for (let elapsed = 0; elapsed < 1; elapsed += 0.025) {
+      context.currentTime += 0.025
+      vi.advanceTimersByTime(25)
+    }
+    expect(context.sources.length).toBeGreaterThan(0)
+  })
+
+  it('stays stopped when it was stopped', async () => {
+    groovebox = await openWith(savedGroovebox(wrecked))
+
+    groovebox.resetToStartingGroove()
+
+    expect(groovebox.state.value.isPlaying).toBe(false)
+    vi.advanceTimersByTime(1000)
+    expect(FakeAudioContext.instances).toHaveLength(0)
+  })
+
+  it('brings back Boom Bap, keeps the track ids and clears solo', async () => {
+    groovebox = await openWith(savedGroovebox(wrecked))
+    const ids = groovebox.state.value.tracks.map(({ id }) => id)
+    groovebox.toggleSolo(ids[1]!)
+
+    groovebox.resetToStartingGroove()
+
+    const { tempo, tracks, soloedTrackIds, compression } = groovebox.state.value
+    expect(tempo).toBe(90)
+    expect(tracks.map(({ id }) => id)).toEqual(ids)
+    expect(soloedTrackIds).toEqual([])
+    expect(compression).toEqual(createGroovebox().compression)
+    expect(tracks[0]!.steps.filter((step) => step.active)).toHaveLength(3)
+    expect(tracks.every((track) => !track.muted && track.distortion === 0)).toBe(true)
+  })
+
+  it('sends the new state to the engine', async () => {
+    groovebox = await openWith(savedGroovebox(wrecked))
+    await groovebox.play()
+    const { compressor, crushers, delays } = FakeAudioContext.current
+    const oldCrushers = [...crushers]
+
+    groovebox.resetToStartingGroove()
+
+    expect(compressor.threshold.value).toBe(-18)
+    expect(compressor.ratio.value).toBe(2)
+    expect(delays[0]!.delayTime.value).toBeCloseTo(60 / 90)
+    expect(crushers).toEqual(oldCrushers)
+    expect(crushers.every((crusher) => isHeard(crusher))).toBe(true)
+  })
+
+  it('is saved under groovebox', async () => {
+    groovebox = await openWith(savedGroovebox(wrecked))
+
+    groovebox.resetToStartingGroove()
+    await nextTick()
+
+    const saved = JSON.parse(localStorage.getItem('groovebox')!) as PersistedState
+    expect(saved.tempo).toBe(90)
+    expect(saved.tracks.map(({ id }) => id)).toEqual(
+      groovebox.state.value.tracks.map(({ id }) => id),
+    )
+    expect(saved.tracks[1]!.steps[4]).toEqual({ active: true, velocity: 1 })
   })
 })
 

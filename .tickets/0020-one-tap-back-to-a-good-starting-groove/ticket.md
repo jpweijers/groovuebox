@@ -1,7 +1,7 @@
 ---
 id: 20
 title: One tap back to a good starting groove
-status: spec'd
+status: done
 created: 2026-12-18
 updated: 2026-12-18
 ---

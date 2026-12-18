@@ -6,7 +6,7 @@ import HardwareButton from '@/components/Hardware/HardwareButton.vue'
 import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
 import { TEMPO } from '@/domain/tempo.ts'
 
-const { state, setBpm, play, stop, resetAllTracks } = useGroovebox()
+const { state, setBpm, play, stop, resetAllTracks, resetToStartingGroove } = useGroovebox()
 </script>
 <template>
   <HardwareSection class="global" title="Global">
@@ -22,7 +22,8 @@ const { state, setBpm, play, stop, resetAllTracks } = useGroovebox()
     <div class="transport">
       <HardwareButton @click="stop()">■ STOP</HardwareButton>
       <HardwareButton :active="state.isPlaying" class="play" @click="play()">▶ PLAY</HardwareButton>
-      <HardwareButton @click="resetAllTracks()">Clear All</HardwareButton>
+      <HardwareButton hold @hold="resetAllTracks()">Clear All</HardwareButton>
+      <HardwareButton hold @hold="resetToStartingGroove()">Reset</HardwareButton>
     </div>
   </HardwareSection>
 </template>

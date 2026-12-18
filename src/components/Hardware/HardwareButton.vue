@@ -1,27 +1,98 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 
 export type BacklightColor = 'amber' | 'green' | 'red' | 'blue' | 'white'
 
-withDefaults(defineProps<{ active?: boolean; color?: BacklightColor }>(), {
-  active: false,
-  color: 'green',
-})
+const HOLD_DURATION_MS = 1000
+
+const props = withDefaults(
+  defineProps<{
+    active?: boolean
+    color?: BacklightColor
+    /** Only acts after being held for a second, and then emits `hold` instead of relying on a click. */
+    hold?: boolean
+  }>(),
+  {
+    active: false,
+    color: 'green',
+    hold: false,
+  },
+)
+
+const emit = defineEmits<{ hold: [] }>()
 
 // iOS Safari often shows no `:active` on a short tap, so the button keeps its own pressed state
 const pressed = ref(false)
+const holding = ref(false)
+
+let holdTimer: ReturnType<typeof setTimeout> | null = null
+let holdPointerId: number | null = null
+
+function press(event: PointerEvent): void {
+  pressed.value = true
+
+  if (!props.hold || event.button !== 0) return
+
+  const button = event.currentTarget as HTMLButtonElement
+
+  cancelHold()
+  holdPointerId = event.pointerId
+  holding.value = true
+  button.setPointerCapture(event.pointerId)
+
+  holdTimer = setTimeout(() => {
+    cancelHold()
+    emit('hold')
+  }, HOLD_DURATION_MS)
+}
+
+// With the pointer captured, the browser sends no `pointerleave` while the finger is down,
+// so sliding off is noticed here
+function move(event: PointerEvent): void {
+  if (event.pointerId !== holdPointerId) return
+
+  const { left, right, top, bottom } = (
+    event.currentTarget as HTMLButtonElement
+  ).getBoundingClientRect()
+  const inside =
+    event.clientX >= left &&
+    event.clientX <= right &&
+    event.clientY >= top &&
+    event.clientY <= bottom
+
+  if (!inside) cancelHold()
+}
+
+/** Letting go, sliding off or losing the pointer: the press ends and a hold that wasn't done does nothing. */
+function release(event: PointerEvent): void {
+  pressed.value = false
+
+  if (event.pointerId === holdPointerId) cancelHold()
+}
+
+function cancelHold(): void {
+  if (holdTimer !== null) clearTimeout(holdTimer)
+  holdTimer = null
+  holdPointerId = null
+  holding.value = false
+}
+
+onBeforeUnmount(cancelHold)
 </script>
 
 <template>
   <button
     class="hardware-button"
-    :class="{ pressed }"
-    @pointerdown="pressed = true"
-    @pointerup="pressed = false"
-    @pointercancel="pressed = false"
-    @pointerleave="pressed = false"
+    :class="{ pressed, holding }"
+    @pointerdown="press"
+    @pointermove="move"
+    @pointerup="release"
+    @pointercancel="release"
+    @pointerleave="release"
+    @lostpointercapture="release"
   >
     <span :class="[{ active: active }, `backlight-${color}`]" />
+    <span v-if="hold" class="hold-fill" :class="`backlight-${color}`" />
     <slot name="backlight" />
     <span class="surface" />
     <slot />
@@ -107,6 +178,24 @@ const pressed = ref(false)
   box-shadow:
     inset 0 1px rgb(255 255 255 / 0.1),
     0 0 12px color-mix(in srgb, var(--backlight-color) 18%, transparent);
+}
+
+/* Fills from bottom to top over the hold, and empties at once when the hold stops */
+.hold-fill {
+  position: absolute;
+  inset: 0;
+  transform: scaleY(0);
+  transform-origin: bottom;
+
+  background: linear-gradient(
+    color-mix(in srgb, var(--backlight-color) 22%, transparent),
+    color-mix(in srgb, var(--backlight-color) 33%, transparent)
+  );
+}
+
+.holding .hold-fill {
+  transform: scaleY(1);
+  transition: transform 1s linear;
 }
 
 .backlight-amber {

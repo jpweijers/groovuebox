@@ -62,3 +62,76 @@ describe('Global tempo knob', () => {
     expect(state.value.tempo).toBe(90)
   })
 })
+
+describe('Global Clear All and Reset', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  async function mountWrecked() {
+    const { useGroovebox } = await import('@/composables/useGroovebox.ts')
+    const { default: Global } = await import('@/components/Groovebox/Global.vue')
+
+    const groovebox = useGroovebox()
+    groovebox.setBpm(150)
+    const kick = () => groovebox.state.value.tracks[0]!
+    groovebox.toggleStep(kick().id, 1)
+
+    const wrapper = mount(Global)
+    const button = (label: string) => {
+      const element = wrapper.findAll('button').find((found) => found.text() === label)!
+        .element as HTMLElement
+      // jsdom has no pointer capture
+      element.setPointerCapture = vi.fn()
+      element.hasPointerCapture = vi.fn(() => true)
+      element.releasePointerCapture = vi.fn()
+      return element
+    }
+    const activeKickSteps = () =>
+      kick()
+        .steps.map((step, index) => (step.active ? index : -1))
+        .filter((index) => index >= 0)
+
+    return { state: groovebox.state, button, activeKickSteps }
+  }
+
+  function tap(target: Element): void {
+    pointer(target, 'pointerdown', 0)
+    pointer(target, 'pointerup', 0)
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  }
+
+  function holdFor(target: Element, ms: number): void {
+    pointer(target, 'pointerdown', 0)
+    vi.advanceTimersByTime(ms)
+    pointer(target, 'pointerup', 0)
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  }
+
+  it.each(['Clear All', 'Reset'])('does nothing on a tap of %s', async (label) => {
+    const { state, button, activeKickSteps } = await mountWrecked()
+
+    tap(button(label))
+    holdFor(button(label), 999)
+
+    expect(state.value.tempo).toBe(150)
+    expect(activeKickSteps()).toEqual([1])
+  })
+
+  it('clears everything after holding Clear All for a second', async () => {
+    const { state, button, activeKickSteps } = await mountWrecked()
+
+    holdFor(button('Clear All'), 1000)
+
+    expect(state.value.tempo).toBe(90)
+    expect(activeKickSteps()).toEqual([])
+  })
+
+  it('brings back the starting groove after holding Reset for a second', async () => {
+    const { state, button, activeKickSteps } = await mountWrecked()
+
+    holdFor(button('Reset'), 1000)
+
+    expect(state.value.tempo).toBe(90)
+    expect(activeKickSteps()).toEqual([0, 7, 10])
+  })
+})

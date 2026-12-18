@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import HardwareButton from '@/components/Hardware/HardwareButton.vue'
 
 async function pointer(wrapper: ReturnType<typeof mount>, type: string): Promise<void> {
@@ -42,5 +42,119 @@ describe('HardwareButton pressed look', () => {
     await pointer(wrapper, 'pointerup')
 
     expect(calls).toEqual(['down', 'up'])
+  })
+})
+
+describe('HardwareButton hold', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  function mountHold() {
+    const wrapper = mount(HardwareButton, { props: { hold: true } })
+    const button = wrapper.element as HTMLElement
+    // jsdom has no pointer capture
+    button.setPointerCapture = vi.fn()
+    button.hasPointerCapture = vi.fn(() => true)
+    button.releasePointerCapture = vi.fn()
+    const filling = () => wrapper.classes().includes('holding')
+    return { wrapper, button, filling }
+  }
+
+  it('captures the pointer and emits hold after 1 second, while still held', async () => {
+    const { wrapper, button } = mountHold()
+
+    await pointer(wrapper, 'pointerdown')
+    expect(button.setPointerCapture).toHaveBeenCalledWith(1)
+    vi.advanceTimersByTime(999)
+    expect(wrapper.emitted('hold')).toBeUndefined()
+
+    vi.advanceTimersByTime(1)
+    expect(wrapper.emitted('hold')).toHaveLength(1)
+  })
+
+  it('does nothing when let go after 999 ms', async () => {
+    const { wrapper } = mountHold()
+
+    await pointer(wrapper, 'pointerdown')
+    vi.advanceTimersByTime(999)
+    await pointer(wrapper, 'pointerup')
+    vi.advanceTimersByTime(5000)
+
+    expect(wrapper.emitted('hold')).toBeUndefined()
+  })
+
+  it.each(['pointercancel', 'pointerleave', 'lostpointercapture'])(
+    'does nothing after %s and resets the fill',
+    async (type) => {
+      const { wrapper, filling } = mountHold()
+
+      await pointer(wrapper, 'pointerdown')
+      vi.advanceTimersByTime(500)
+      expect(filling()).toBe(true)
+
+      await pointer(wrapper, type)
+      expect(filling()).toBe(false)
+      vi.advanceTimersByTime(5000)
+
+      expect(wrapper.emitted('hold')).toBeUndefined()
+    },
+  )
+
+  it('does nothing when the finger slides off, even with the pointer captured', async () => {
+    const { wrapper, button, filling } = mountHold()
+    button.getBoundingClientRect = () => new DOMRect(0, 0, 100, 50)
+    const move = (clientX: number, clientY: number) =>
+      button.dispatchEvent(
+        new PointerEvent('pointermove', { pointerId: 1, clientX, clientY, bubbles: true }),
+      )
+
+    await pointer(wrapper, 'pointerdown')
+    move(90, 40)
+    await wrapper.vm.$nextTick()
+    expect(filling()).toBe(true)
+
+    move(130, 40)
+    await wrapper.vm.$nextTick()
+    expect(filling()).toBe(false)
+    vi.advanceTimersByTime(5000)
+
+    expect(wrapper.emitted('hold')).toBeUndefined()
+  })
+
+  it('emits only once per press', async () => {
+    const { wrapper } = mountHold()
+
+    await pointer(wrapper, 'pointerdown')
+    vi.advanceTimersByTime(5000)
+    await pointer(wrapper, 'pointerup')
+
+    expect(wrapper.emitted('hold')).toHaveLength(1)
+
+    await pointer(wrapper, 'pointerdown')
+    vi.advanceTimersByTime(1000)
+
+    expect(wrapper.emitted('hold')).toHaveLength(2)
+  })
+
+  it('fills while held and stops filling on release', async () => {
+    const { wrapper, filling } = mountHold()
+    expect(filling()).toBe(false)
+
+    await pointer(wrapper, 'pointerdown')
+    expect(filling()).toBe(true)
+
+    await pointer(wrapper, 'pointerup')
+    expect(filling()).toBe(false)
+  })
+
+  it('does not fill or emit hold without the hold prop', async () => {
+    const wrapper = mount(HardwareButton)
+
+    await pointer(wrapper, 'pointerdown')
+    vi.advanceTimersByTime(2000)
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.classes()).not.toContain('holding')
+    expect(wrapper.emitted('hold')).toBeUndefined()
   })
 })
