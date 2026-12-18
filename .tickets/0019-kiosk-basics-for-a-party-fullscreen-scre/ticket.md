@@ -1,0 +1,21 @@
+---
+id: 19
+title: "Kiosk basics for a party: fullscreen, screen stays on, no zooming"
+status: open
+created: 2026-12-18
+updated: 2026-12-18
+---
+At a party the tablet sits on a table and anybody can grab it. The browser must not get in the way:
+- Fullscreen, without the address bar. Android Chrome supports the Fullscreen API. iPhone Safari doesn't, but a web app added to the home screen does (`manifest.webmanifest` with `display: fullscreen` or `standalone`, plus the Apple meta tags). So add a web app manifest and icons. `index.html` is still called "Vite App" and has no icons.
+- The screen stays on while the groovebox is open (Screen Wake Lock API, Safari 16.4+ and Chrome). The lock is lost when the page is hidden, so request it again when the page becomes visible.
+- No pinch zoom, double-tap zoom, overscroll bounce, pull-to-refresh or swipe back. Viewport meta, `touch-action`, `overscroll-behavior`. iOS Safari ignores `user-scalable=no`, so check this on the device itself.
+- No text selection and no long-press menu anywhere on the panel.
+
+To decide in the spec:
+- A fullscreen button on the panel, fullscreen on the first tap, or only through the home screen.
+- Whether to add a service worker so it keeps working when the party Wi-Fi is bad. Samples are fetched now; check what has to be cached.
+- The app name and icon.
+
+Out of scope: locking the tablet itself (Guided Access on iOS, screen pinning on Android). Just mention these in the README.
+
+Depends on: Open the dev server on a phone over HTTPS. Source: the tablet/party request.
