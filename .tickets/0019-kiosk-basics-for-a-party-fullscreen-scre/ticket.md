@@ -16,6 +16,10 @@ To decide in the spec:
 - Whether to add a service worker so it keeps working when the party Wi-Fi is bad. Samples are fetched now; check what has to be cached.
 - The app name and icon.
 
+Carried over from ticket 17 (one finger on touch screens):
+- **Brave on iOS**: the first double tap on a knob zooms the page; after that it works as intended. Safari on the same iPhone doesn't zoom. Check that the page-wide zoom blocking from this ticket fixes it, in Brave on the iPhone as well as in Safari.
+- **Android Chrome device check**: ticket 17's manual check was only done on an iPhone 13 (no Android device available). On Android Chrome, also check ticket 17's list: knob drag doesn't scroll; double tap resets a knob without zooming; long press on a knob/step/button shows no menu or selection; step tap toggles, step drag sets velocity without scrolling; a tapped button looks pressed; the first tap on Play gives sound; drag distances feel right.
+
 Out of scope: locking the tablet itself (Guided Access on iOS, screen pinning on Android). Just mention these in the README.
 
 Depends on: Open the dev server on a phone over HTTPS. Source: the tablet/party request.
