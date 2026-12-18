@@ -25,6 +25,8 @@ const emit = defineEmits<{
 const DRAG_THRESHOLD_PX = 4
 const FULL_RANGE_DRAG_PX = 125
 const VALUE_PRECISION = 6
+const DOUBLE_TAP_MAX_MS = 300
+const DOUBLE_TAP_MAX_DISTANCE_PX = 10
 
 const dragging = ref(false)
 const previewValue = ref(props.modelValue)
@@ -82,9 +84,11 @@ function snapValue(value: number): number {
 let pointerId: number | null = null
 const visualRotation = ref(0)
 let lastY = 0
+let startX = 0
 let startY = 0
 let startRatio = 0
 let moved = false
+let lastTap: { time: number; x: number; y: number } | null = null
 
 function startDrag(event: PointerEvent): void {
   event.preventDefault()
@@ -94,6 +98,7 @@ function startDrag(event: PointerEvent): void {
   const knob = event.currentTarget as HTMLElement
 
   pointerId = event.pointerId
+  startX = event.clientX
   startY = event.clientY
   lastY = event.clientY
   startRatio = valueToRatio(previewValue.value)
@@ -129,6 +134,12 @@ function finishDrag(event: PointerEvent): void {
 
   if (event.pointerId !== pointerId) return
 
+  if (moved) {
+    lastTap = null
+  } else {
+    registerTap()
+  }
+
   resetInteraction()
 
   const knob = event.currentTarget as HTMLElement
@@ -141,8 +152,25 @@ function finishDrag(event: PointerEvent): void {
 function cancelDrag(event: PointerEvent): void {
   if (event.pointerId !== pointerId) return
 
+  lastTap = null
   resetInteraction()
   previewValue.value = props.modelValue
+}
+
+/** A double tap is done in our own code: the browser sends no `dblclick` for touch. */
+function registerTap(): void {
+  const time = Date.now()
+  const isDoubleTap =
+    lastTap !== null &&
+    time - lastTap.time <= DOUBLE_TAP_MAX_MS &&
+    Math.hypot(startX - lastTap.x, startY - lastTap.y) <= DOUBLE_TAP_MAX_DISTANCE_PX
+
+  if (isDoubleTap) {
+    lastTap = null
+    resetValue()
+  } else {
+    lastTap = { time, x: startX, y: startY }
+  }
 }
 
 function resetInteraction(): void {
@@ -158,7 +186,6 @@ function resetInteraction(): void {
       class="knob"
       :style="knobStyle"
       :class="{ dragging }"
-      @dblclick="resetValue"
       @pointerdown="startDrag"
       @pointermove="moveDrag"
       @pointerup="finishDrag"
@@ -182,6 +209,11 @@ function resetInteraction(): void {
   width: 60px;
   height: 66px;
   cursor: ns-resize;
+  /* A finger on a control never scrolls, zooms, selects text or opens the long-press menu */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .knob.dragging {

@@ -47,7 +47,7 @@ describe('Global tempo knob', () => {
     expect(state.value.tempo).toBe(130)
   })
 
-  it('returns to 90 on double-click', async () => {
+  it('returns to 90 on a double tap', async () => {
     const { state, knob } = await mountGlobal()
 
     pointer(knob, 'pointerdown', 100)
@@ -55,7 +55,10 @@ describe('Global tempo knob', () => {
     pointer(knob, 'pointerup', 75)
     expect(state.value.tempo).toBe(130)
 
-    knob.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    pointer(knob, 'pointerdown', 75)
+    pointer(knob, 'pointerup', 75)
+    pointer(knob, 'pointerdown', 75)
+    pointer(knob, 'pointerup', 75)
     expect(state.value.tempo).toBe(90)
   })
 })

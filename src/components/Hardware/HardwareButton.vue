@@ -1,14 +1,26 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+
 export type BacklightColor = 'amber' | 'green' | 'red' | 'blue' | 'white'
 
 withDefaults(defineProps<{ active?: boolean; color?: BacklightColor }>(), {
   active: false,
   color: 'green',
 })
+
+// iOS Safari often shows no `:active` on a short tap, so the button keeps its own pressed state
+const pressed = ref(false)
 </script>
 
 <template>
-  <button class="hardware-button">
+  <button
+    class="hardware-button"
+    :class="{ pressed }"
+    @pointerdown="pressed = true"
+    @pointerup="pressed = false"
+    @pointercancel="pressed = false"
+    @pointerleave="pressed = false"
+  >
     <span :class="[{ active: active }, `backlight-${color}`]" />
     <slot name="backlight" />
     <span class="surface" />
@@ -34,6 +46,11 @@ withDefaults(defineProps<{ active?: boolean; color?: BacklightColor }>(), {
   letter-spacing: var(--hardware-label-spacing);
   text-transform: uppercase;
   cursor: pointer;
+  /* A finger on a control never scrolls, zooms, selects text or opens the long-press menu */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 
   transform: translateY(0);
 
@@ -50,7 +67,8 @@ withDefaults(defineProps<{ active?: boolean; color?: BacklightColor }>(), {
     background 50ms ease-out;
 }
 
-.hardware-button:active {
+.hardware-button:active,
+.hardware-button.pressed {
   transform: translateY(1px);
 
   background: linear-gradient(var(--control-pressed-top), var(--control-pressed-bottom));

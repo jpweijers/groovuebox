@@ -419,3 +419,25 @@ describe('while samples are loading', () => {
     expect(groovebox.state.value.isPlaying).toBe(true)
   })
 })
+
+describe('starting the sound', () => {
+  it('resumes the audio inside the tap on Play, before anything is awaited', async () => {
+    // iOS only lets a suspended context resume during the tap itself
+    const resumed: string[] = []
+    class SuspendedAudioContext extends FakeAudioContext {
+      override state = 'suspended'
+      override async resume() {
+        resumed.push(this.state)
+        this.state = 'running'
+      }
+    }
+    vi.stubGlobal('AudioContext', SuspendedAudioContext)
+    groovebox = await openWith(savedGroovebox())
+
+    const playing = groovebox.play()
+    expect(resumed).toEqual(['suspended'])
+
+    await playing
+    expect(resumed).toHaveLength(1)
+  })
+})

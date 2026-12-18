@@ -1,7 +1,7 @@
 ---
 id: 17
 title: Knobs and steps work with one finger on touch screens
-status: spec'd
+status: done
 created: 2026-12-18
 updated: 2026-12-18
 ---

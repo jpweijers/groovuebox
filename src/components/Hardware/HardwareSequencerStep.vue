@@ -83,14 +83,26 @@ function finishDrag(event: PointerEvent): void {
     emit('toggle')
   }
 
-  pointerId = null
-  moved = false
-  dragging.value = false
+  resetInteraction()
 
   const button = event.target as HTMLButtonElement
   if (button.hasPointerCapture(event.pointerId)) {
     button.releasePointerCapture(event.pointerId)
   }
+}
+
+/** The browser took the gesture away: nothing changes, not even by accident. */
+function cancelDrag(event: PointerEvent): void {
+  if (event.pointerId !== pointerId) return
+
+  resetInteraction()
+  previewVelocity.value = props.velocity
+}
+
+function resetInteraction(): void {
+  pointerId = null
+  moved = false
+  dragging.value = false
 }
 </script>
 
@@ -103,7 +115,8 @@ function finishDrag(event: PointerEvent): void {
       @pointerdown="startDrag"
       @pointermove="moveDrag"
       @pointerup="finishDrag"
-      @pointercancel="finishDrag"
+      @pointercancel="cancelDrag"
+      @lostpointercapture="cancelDrag"
     >
       <span :class="{ current: current }" />
       <span class="velocity" />
