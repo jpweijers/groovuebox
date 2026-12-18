@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { KNEE_DB, compressionCurve } from '@/audio/compression.ts'
+import { KNEE_DB, compressionCurve, makeupGainDb } from '@/audio/compression.ts'
 
 const MIN_DB = -60
 
@@ -47,5 +47,15 @@ describe('compressionCurve', () => {
   it('gives output equal to input at a threshold of 0 dB', () => {
     const points = compressionCurve(0, 12)
     for (const { x, y } of points) expect(y).toBeCloseTo(x, 6)
+  })
+})
+
+describe('makeupGainDb', () => {
+  it.each([
+    { threshold: -40, ratio: 9, expected: 11.45 },
+    { threshold: -18, ratio: 2, expected: 0.61 },
+    { threshold: 0, ratio: 9, expected: 0 },
+  ])('is $expected dB at $threshold dB and $ratio x', ({ threshold, ratio, expected }) => {
+    expect(Math.abs(makeupGainDb(threshold, ratio) - expected)).toBeLessThan(0.05)
   })
 })

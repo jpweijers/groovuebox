@@ -1,7 +1,7 @@
 ---
 id: 14
 title: Show the live mix before and after compression on the COMP page
-status: spec'd
+status: done
 created: 2026-12-17
 updated: 2026-12-17
 ---

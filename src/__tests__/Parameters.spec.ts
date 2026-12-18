@@ -248,6 +248,89 @@ describe('Parameters', () => {
     )
   })
 
+  describe('mix wave', () => {
+    async function openMix() {
+      const { wrapper, knobs } = await openPage('COMP')
+      const { useGroovebox } = await import('@/composables/useGroovebox.ts')
+      const groovebox = useGroovebox()
+      await flushPromises()
+      // The page asked for its first frame with real timers: let it pass before faking them
+      await new Promise(requestAnimationFrame)
+      vi.useFakeTimers()
+
+      /** The y of every point of a shape, from 0 at the top to 100 at the bottom. */
+      const heights = (shape: string) =>
+        wrapper
+          .find(`.wave ${shape}`)
+          .attributes('points')!
+          .split(' ')
+          .map((point) => Number(point.split(',')[1]))
+
+      /** Plays the mix at a steady level before and after the compressor. */
+      const play = async (before: number, after: number) => {
+        await groovebox.play()
+        const context = FakeAudioContext.current
+        for (const analyser of context.analysers) {
+          analyser.level = context.compressor.outputs.includes(analyser) ? after : before
+        }
+        context.currentTime += 0.5
+        vi.advanceTimersByTime(50)
+        await nextTick()
+      }
+
+      return { wrapper, knobs, heights, play }
+    }
+
+    it('shows before, after and the reduction next to the curve', async () => {
+      const { wrapper } = await openMix()
+
+      for (const shape of ['curve', 'before', 'after', 'reduction']) {
+        expect(wrapper.findAll(`.wave .${shape}`)).toHaveLength(1)
+      }
+      expect(wrapper.findAll('.wave i')).toHaveLength(0)
+    })
+
+    it('is empty with a flat line at the top before the first play', async () => {
+      const { heights } = await openMix()
+
+      expect(new Set(heights('.before'))).toEqual(new Set([50]))
+      expect(new Set(heights('.after'))).toEqual(new Set([50]))
+      expect(new Set(heights('.reduction'))).toEqual(new Set([0]))
+    })
+
+    it('shows the levels around the middle and the reduction from the top', async () => {
+      const { knobs, heights, play } = await openMix()
+      // A ratio of 1 has no make-up gain
+      knobs[1]!.vm.$emit('update:modelValue', 1)
+      await play(0.8, 0.4)
+
+      expect(Math.min(...heights('.before'))).toBeCloseTo(10)
+      expect(Math.max(...heights('.before'))).toBeCloseTo(90)
+      expect(Math.min(...heights('.after'))).toBeCloseTo(30)
+      expect(Math.max(...heights('.after'))).toBeCloseTo(70)
+      // 6.02 of the 24 dB
+      expect(Math.max(...heights('.reduction'))).toBeCloseTo(25.1, 1)
+    })
+
+    it('comes in from the right', async () => {
+      const { heights, play } = await openMix()
+      await play(0.8, 0.4)
+
+      const reduction = heights('.reduction')
+      expect(reduction[0]).toBe(0)
+      expect(reduction[reduction.length - 1]).toBeGreaterThan(0)
+    })
+
+    it('cuts off levels above full scale and reduction below -24 dB', async () => {
+      const { heights, play } = await openMix()
+      await play(2, 0.01)
+
+      expect(Math.min(...heights('.before'))).toBe(0)
+      expect(Math.max(...heights('.before'))).toBe(100)
+      expect(Math.max(...heights('.reduction'))).toBe(100)
+    })
+  })
+
   describe('sweep', () => {
     async function openHit(hit: { pitch: number; decay: number } = { pitch: 0, decay: 2000 }) {
       const display = await openWaveformDisplay()

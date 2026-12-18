@@ -77,6 +77,15 @@ class FakeCompressor extends FakeNode {
   readonly release = new FakeParam(0.25)
 }
 
+export class FakeAnalyser extends FakeNode {
+  fftSize = 2048
+  /** The steady level that this analyser measures. */
+  level = 0
+  getFloatTimeDomainData(samples: Float32Array) {
+    samples.fill(this.level)
+  }
+}
+
 class FakeWorkletNode extends FakeNode {
   stopped = false
   readonly port = {
@@ -107,7 +116,13 @@ export class FakeAudioContext {
   readonly sampleRate = 100
   readonly destination = new FakeNode('destination')
   readonly crushers: FakeWorkletNode[] = []
-  readonly delays: FakeDelay[] = []
+  readonly gains: FakeGain[] = []
+  readonly analysers: FakeAnalyser[] = []
+  readonly allDelays: FakeDelay[] = []
+  /** The echoes of the tracks: the delays that feed back into themselves. */
+  get delays(): FakeDelay[] {
+    return this.allDelays.filter((delay) => delay.feedback)
+  }
   readonly sources: FakeSource[] = []
   compressor!: FakeCompressor
   workletLoaded = false
@@ -130,7 +145,14 @@ export class FakeAudioContext {
     return {}
   }
   createGain() {
-    return new FakeGain('gain')
+    const gain = new FakeGain('gain')
+    this.gains.push(gain)
+    return gain
+  }
+  createAnalyser() {
+    const analyser = new FakeAnalyser('analyser')
+    this.analysers.push(analyser)
+    return analyser
   }
   createDynamicsCompressor() {
     return (this.compressor = new FakeCompressor('compressor'))
@@ -149,7 +171,7 @@ export class FakeAudioContext {
   }
   createDelay() {
     const delay = new FakeDelay('delay')
-    this.delays.push(delay)
+    this.allDelays.push(delay)
     return delay
   }
   createBufferSource() {

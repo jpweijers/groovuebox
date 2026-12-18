@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { compressionCurve } from '@/audio/compression.ts'
+import { toMixPicture } from '@/audio/mix-wave.ts'
 import HardwareDisplay from '@/components/Hardware/HardwareDisplay.vue'
 import { useGroovebox } from '@/composables/useGroovebox.ts'
+import { useMixWave } from '@/composables/useMixWave.ts'
 import { useWaveform } from '@/composables/useWaveform.ts'
 import { computed, ref } from 'vue'
 import HardwareEncoder from '@/components/Hardware/HardwareEncoder.vue'
@@ -114,6 +116,13 @@ const curve = computed(() => {
   const { threshold, ratio } = state.value.compression
   return compressionCurve(threshold, ratio)
 })
+
+const { columns } = useMixWave(
+  () => page.value.global ?? false,
+  () => state.value.isPlaying,
+  () => state.value.compression,
+)
+const mix = computed(() => (page.value.global ? toMixPicture(columns.value) : undefined))
 </script>
 
 <template>
@@ -124,6 +133,7 @@ const curve = computed(() => {
       :wave="wave"
       :lit="lit"
       :curve="curve"
+      :mix="mix"
       :bpm="state.tempo"
       :params="params"
     />

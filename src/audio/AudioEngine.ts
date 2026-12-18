@@ -6,7 +6,7 @@ import {
   type CompressionParameterName,
 } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
-import { KNEE_DB } from '@/audio/compression.ts'
+import { KNEE_DB, LOOKAHEAD_SECONDS } from '@/audio/compression.ts'
 import { glide, TrackChannel, type Hit, type Voice } from '@/audio/TrackChannel.ts'
 import bitcrusherUrl from '@/audio/Bitcrusher.ts?worker&url'
 
@@ -22,11 +22,25 @@ export interface ScheduledHit extends Hit {
   chokeGroup: ChokeGroup
 }
 
+/** The latest sound of the whole mix, before and after the compressor. Both line up in time. */
+export interface MixSamples {
+  before: Float32Array<ArrayBuffer>
+  after: Float32Array<ArrayBuffer>
+  sampleRate: number
+  /** The audio time in seconds at which the samples end. */
+  time: number
+}
+
+/** How many samples a measurement holds: at 48 kHz 170 ms, so a few slow frames miss nothing. */
+const MEASURED_SAMPLES = 8192
+
 /** Everything that lives as long as the audio context. */
 interface Output {
   context: AudioContext
   master: GainNode
   compressor: DynamicsCompressorNode
+  beforeAnalyser: AnalyserNode
+  afterAnalyser: AnalyserNode
   reverbImpulse: AudioBuffer
 }
 
@@ -102,6 +116,19 @@ class AudioEngine {
     if (chokeGroup) this.chokeVoices.set(chokeGroup, voice)
   }
 
+  /** Measures the mix. Gives null before the first `start`: it creates no `AudioContext`. */
+  readMix(): MixSamples | null {
+    if (!this.output) return null
+
+    const { context, beforeAnalyser, afterAnalyser } = this.output
+    const before = new Float32Array(beforeAnalyser.fftSize)
+    const after = new Float32Array(afterAnalyser.fftSize)
+    beforeAnalyser.getFloatTimeDomainData(before)
+    afterAnalyser.getFloatTimeDomainData(after)
+
+    return { before, after, sampleRate: context.sampleRate, time: context.currentTime }
+  }
+
   get currentTime(): number {
     return this.getOutput().context.currentTime
   }
@@ -115,7 +142,23 @@ class AudioEngine {
       master.connect(compressor)
       compressor.connect(context.destination)
 
-      this.output = { context, master, compressor, reverbImpulse: createReverbImpulse(context) }
+      // Side branches that only listen: they don't reach the speakers
+      const lookahead = context.createDelay(LOOKAHEAD_SECONDS)
+      lookahead.delayTime.value = LOOKAHEAD_SECONDS
+      const beforeAnalyser = createAnalyser(context)
+      const afterAnalyser = createAnalyser(context)
+      master.connect(lookahead)
+      lookahead.connect(beforeAnalyser)
+      compressor.connect(afterAnalyser)
+
+      this.output = {
+        context,
+        master,
+        compressor,
+        beforeAnalyser,
+        afterAnalyser,
+        reverbImpulse: createReverbImpulse(context),
+      }
     }
 
     return this.output
@@ -178,6 +221,12 @@ class AudioEngine {
 
     return loading
   }
+}
+
+function createAnalyser(context: AudioContext): AnalyserNode {
+  const analyser = context.createAnalyser()
+  analyser.fftSize = MEASURED_SAMPLES
+  return analyser
 }
 
 function isAudible(track: Track, soloedTrackIds: string[]): boolean {

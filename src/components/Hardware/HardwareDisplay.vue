@@ -1,14 +1,22 @@
 <script setup lang="ts">
 import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
 
+interface MixColumn {
+  before: number
+  after: number
+  reduction: number
+}
+
 defineProps<{
   track: string
   trackName: string
   wave: number[]
   /** How many bars, from the left, are at full brightness. The rest are dim. */
   lit: number
-  /** Points from 0 to 1 on both axes, from the bottom left. Drawn as a line instead of the bars. */
+  /** Points from 0 to 1 on both axes, from the bottom left. Drawn as a square instead of the bars. */
   curve?: { x: number; y: number }[]
+  /** Columns from old to new, all from 0 to 1. Drawn as a wave with a line that hangs from the top. */
+  mix?: MixColumn[]
   bpm: number
   params: { name: string; value: number | string }[]
 }>()
@@ -16,6 +24,24 @@ defineProps<{
 /** The points for an SVG of 100 by 100, where y runs down. */
 function toSvgPoints(curve: { x: number; y: number }[]) {
   return curve.map(({ x, y }) => `${x * 100},${(1 - y) * 100}`).join(' ')
+}
+
+/** The outline of a wave around the middle: along the top, and back along the bottom. */
+function toWavePoints(heights: number[]) {
+  const top = heights.map((height, index) => `${toMixX(index, heights)},${50 - height * 50}`)
+  const bottom = heights.map((height, index) => `${toMixX(index, heights)},${50 + height * 50}`)
+  return [...top, ...bottom.reverse()].join(' ')
+}
+
+function toReductionPoints(reductions: number[]) {
+  return reductions
+    .map((reduction, index) => `${toMixX(index, reductions)},${reduction * 100}`)
+    .join(' ')
+}
+
+/** Spreads the columns over the full width of an SVG of 100 wide. */
+function toMixX(index: number, { length }: number[]) {
+  return (index / (length - 1)) * 100
 }
 
 function formatTrackNumber(track: string) {
@@ -35,11 +61,33 @@ function formatTrackNumber(track: string) {
       </div>
 
       <div class="wave">
-        <svg v-if="curve" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <svg
+          v-if="curve"
+          class="square"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
           <line class="diagonal" x1="0" y1="100" x2="100" y2="0" />
           <polyline class="curve" :points="toSvgPoints(curve)" />
         </svg>
-        <template v-else>
+        <svg
+          v-if="mix"
+          class="mix"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <polygon class="before" :points="toWavePoints(mix.map(({ before }) => before))" />
+          <polygon class="after" :points="toWavePoints(mix.map(({ after }) => after))" />
+          <polyline
+            v-for="line in ['halo', 'reduction']"
+            :key="line"
+            :class="line"
+            :points="toReductionPoints(mix.map(({ reduction }) => reduction))"
+          />
+        </svg>
+        <template v-if="!curve && !mix">
           <i
             v-for="(bar, index) in wave"
             :style="`height: ${bar}%`"
@@ -95,7 +143,8 @@ function formatTrackNumber(track: string) {
 }
 
 .wave i.dim,
-.wave .diagonal {
+.wave .diagonal,
+.wave .before {
   opacity: 0.25;
 }
 
@@ -105,6 +154,26 @@ function formatTrackNumber(track: string) {
   overflow: visible;
 }
 
+.wave .square {
+  flex: none;
+  width: 82px;
+  height: 82px;
+}
+
+.wave .mix {
+  flex: 1;
+  min-width: 0;
+  margin-left: 12px;
+}
+
+.wave polygon {
+  fill: currentColor;
+}
+
+.wave .after {
+  opacity: 0.82;
+}
+
 .wave line,
 .wave polyline {
   fill: none;
@@ -112,6 +181,12 @@ function formatTrackNumber(track: string) {
   stroke-width: 1.5px;
   /* The SVG is stretched to the display, the lines are not */
   vector-effect: non-scaling-stroke;
+}
+
+/* Keeps the reduction line readable where it crosses the bright wave */
+.wave .halo {
+  stroke: var(--lcd-face);
+  stroke-width: 5px;
 }
 
 .display__params span {
