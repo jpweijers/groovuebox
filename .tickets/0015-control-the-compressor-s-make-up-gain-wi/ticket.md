@@ -1,9 +1,9 @@
 ---
 id: 15
 title: Control the compressor's make-up gain with a knob
-status: open
+status: spec'd
 created: 2026-12-17
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 The browser's compressor always adds automatic make-up gain, based on the threshold, ratio and knee. It has no setting for it. At -40 dB and 9x that is about 11 dB, so more compression also means louder, and you can't hear the compression by itself.
 
