@@ -34,6 +34,6 @@ stay as they are: localhost over HTTP.
 
 ## Steps
 
-- [ ] **1.** Add `@vitejs/plugin-basic-ssl`, turn `vite.config.ts` into a function that adds `basicSsl()` and `host: true` for `server` and `preview` only in mode `device`, update `vitest.config.ts` to call it, and add the `dev:device` and `preview:device` scripts. (check: `pnpm check` passes)
-- [ ] **2.** Add the "Run on a phone or tablet" section to the README. (check: `pnpm check` passes)
-- [ ] **3.** Check on the iPhone 13: `pnpm dev:device`, open the Network address, accept the warning, press play: you hear sound, also with CRUSH turned up. Then `pnpm build && pnpm preview:device`, same result. (check: manual, done by you)
+- [x] **1.** Add `@vitejs/plugin-basic-ssl`, turn `vite.config.ts` into a function that adds `basicSsl()` and `host: true` for `server` and `preview` only in mode `device`, update `vitest.config.ts` to call it, and add the `dev:device` and `preview:device` scripts. (check: `pnpm check` passes)
+- [x] **2.** Add the "Run on a phone or tablet" section to the README. (check: `pnpm check` passes)
+- [x] **3.** Check on the iPhone 13: `pnpm dev:device`, open the Network address, accept the warning, press play: you hear sound, also with CRUSH turned up. Then `pnpm build && pnpm preview:device`, same result. (check: manual, done by you)

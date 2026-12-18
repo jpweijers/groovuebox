@@ -35,6 +35,14 @@ pnpm install
 pnpm dev
 ```
 
+### Run on a phone or tablet
+
+Put the device on the same Wi-Fi, run the line below, open the printed `https://<LAN IP>:5173` Network address, accept the certificate warning, and turn the iPhone's silent switch off. To test a production build, run `pnpm build && pnpm preview:device` instead and open its Network address, `https://<LAN IP>:4173`. The certificate warning may appear again there.
+
+```sh
+pnpm dev:device
+```
+
 ### Type-Check, Compile and Minify for Production
 
 ```sh

@@ -1,7 +1,7 @@
 ---
 id: 16
 title: Open the dev server on a phone over HTTPS
-status: spec'd
+status: done
 created: 2026-12-18
 updated: 2026-12-18
 ---
