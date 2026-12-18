@@ -69,6 +69,8 @@ export const COMPRESSION_PARAMETERS = {
   ratio: range({ label: 'RATIO', default: 2, min: 1, max: 20, step: 1, unit: 'x' }),
   attack: range({ label: 'ATTACK', default: 0.01, min: 0, max: 1, step: 0.01, unit: 's' }),
   release: range({ label: 'RELEASE', default: 0.25, min: 0, max: 1, step: 0.01, unit: 's' }),
+  // Not a parameter of the browser's compressor: the engine adds it behind the compressor
+  makeup: range({ label: 'MAKEUP', default: 0, min: 0, max: 24, step: 0.1, unit: 'dB' }),
 }
 
 type ValueOf<Parameter> = Parameter extends ChoiceParameter<infer Choice> ? Choice : number

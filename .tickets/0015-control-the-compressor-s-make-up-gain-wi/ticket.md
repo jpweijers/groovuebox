@@ -1,7 +1,7 @@
 ---
 id: 15
 title: Control the compressor's make-up gain with a knob
-status: spec'd
+status: done
 created: 2026-12-17
 updated: 2026-12-18
 ---

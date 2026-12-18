@@ -6,7 +6,7 @@ import {
   type CompressionParameterName,
 } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
-import { KNEE_DB, LOOKAHEAD_SECONDS } from '@/audio/compression.ts'
+import { KNEE_DB, LOOKAHEAD_SECONDS, makeupGainDb, toLinear } from '@/audio/compression.ts'
 import { glide, TrackChannel, type Hit, type Voice } from '@/audio/TrackChannel.ts'
 import bitcrusherUrl from '@/audio/Bitcrusher.ts?worker&url'
 
@@ -39,6 +39,8 @@ interface Output {
   context: AudioContext
   master: GainNode
   compressor: DynamicsCompressorNode
+  /** Cancels the compressor's automatic gain and adds the make-up knob. */
+  makeup: GainNode
   beforeAnalyser: AnalyserNode
   afterAnalyser: AnalyserNode
   reverbImpulse: AudioBuffer
@@ -139,8 +141,10 @@ class AudioEngine {
       const master = context.createGain()
       const compressor = context.createDynamicsCompressor()
       compressor.knee.value = KNEE_DB
+      const makeup = context.createGain()
       master.connect(compressor)
-      compressor.connect(context.destination)
+      compressor.connect(makeup)
+      makeup.connect(context.destination)
 
       // Side branches that only listen: they don't reach the speakers
       const lookahead = context.createDelay(LOOKAHEAD_SECONDS)
@@ -149,12 +153,13 @@ class AudioEngine {
       const afterAnalyser = createAnalyser(context)
       master.connect(lookahead)
       lookahead.connect(beforeAnalyser)
-      compressor.connect(afterAnalyser)
+      makeup.connect(afterAnalyser)
 
       this.output = {
         context,
         master,
         compressor,
+        makeup,
         beforeAnalyser,
         afterAnalyser,
         reverbImpulse: createReverbImpulse(context),
@@ -164,12 +169,25 @@ class AudioEngine {
     return this.output
   }
 
-  private updateCompressor({ context, compressor }: Output, compression: Compression): void {
+  private updateCompressor(
+    { context, compressor, makeup }: Output,
+    compression: Compression,
+  ): void {
+    const changed = new Set<CompressionParameterName>()
+
     for (const name of Object.keys(COMPRESSION_PARAMETERS) as CompressionParameterName[]) {
       if (this.appliedCompression[name] === compression[name]) continue
 
       this.appliedCompression[name] = compression[name]
-      glide(compressor[name], compression[name], context.currentTime)
+      changed.add(name)
+      // The make-up is not a parameter of the compressor: it is the gain behind it
+      if (name !== 'makeup') glide(compressor[name], compression[name], context.currentTime)
+    }
+
+    // Moves along with the compressor's own gain, so that turning threshold or ratio keeps the level
+    if (changed.has('threshold') || changed.has('ratio') || changed.has('makeup')) {
+      const { threshold, ratio, makeup: makeupDb } = compression
+      glide(makeup.gain, toLinear(makeupDb - makeupGainDb(threshold, ratio)), context.currentTime)
     }
   }
 

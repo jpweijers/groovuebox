@@ -3,6 +3,7 @@ import {
   COMPRESSION_PARAMETERS,
   TRACK_PARAMETERS,
   toAllowedValue,
+  toCompression,
   toTrackParameters,
   type RangeParameter,
   type SoundParameter,
@@ -42,6 +43,21 @@ describe('sound parameters', () => {
 
   it('keeps saved values and fills in the rest', () => {
     expect(toTrackParameters({ pitch: 5 })).toEqual({ ...toTrackParameters(), pitch: 5 })
+  })
+
+  it('makes make-up gain 0 to 24 dB, off by default', () => {
+    expect(COMPRESSION_PARAMETERS.makeup).toMatchObject({
+      label: 'MAKEUP',
+      default: 0,
+      min: 0,
+      max: 24,
+      step: 0.1,
+      unit: 'dB',
+    })
+  })
+
+  it('loads a saved compression without make-up gain as 0 dB', () => {
+    expect(toCompression({ threshold: -40, ratio: 9 })).toMatchObject({ threshold: -40, makeup: 0 })
   })
 })
 

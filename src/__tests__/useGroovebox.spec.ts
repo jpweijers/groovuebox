@@ -81,7 +81,7 @@ describe('opening a saved groovebox', () => {
   })
 
   it('applies the saved sound on play', async () => {
-    const compression = { threshold: -40, ratio: 9, attack: 0.2, release: 0.6 }
+    const compression = { threshold: -40, ratio: 9, attack: 0.2, release: 0.6, makeup: 6 }
     groovebox = await openWith(
       savedGroovebox((saved) => {
         saved.tempo = 120

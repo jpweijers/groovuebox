@@ -17,7 +17,7 @@ describe('compressionCurve', () => {
   })
 
   it('gives points from 0 to 1 on both axes, from left to right', () => {
-    const points = compressionCurve(-40, 9)
+    const points = compressionCurve(-40, 9, 0)
     expect(points[0]?.x).toBe(0)
     expect(points[points.length - 1]?.x).toBe(1)
     for (const { x, y } of points) {
@@ -28,16 +28,16 @@ describe('compressionCurve', () => {
     }
   })
 
-  it('matches the compressor at -40 dB and 9x', () => {
-    const points = compressionCurve(-40, 9)
+  it('matches the compressor at -40 dB and 9x, with its automatic make-up gain', () => {
+    const points = compressionCurve(-40, 9, makeupGainDb(-40, 9))
     const expected = [-48.55, -28.55, -12.01, -7.63]
     ;[-60, -40, -20, 0].forEach((input, i) => {
       expect(Math.abs(outputDb(points, input) - (expected[i] ?? 0))).toBeLessThan(0.05)
     })
   })
 
-  it('matches the compressor at -60 dB and 20x', () => {
-    const points = compressionCurve(-60, 20)
+  it('matches the compressor at -60 dB and 20x, with its automatic make-up gain', () => {
+    const points = compressionCurve(-60, 20, makeupGainDb(-60, 20))
     const expected = [-35.67, -20.02, -17.22, -16.22]
     ;[-60, -40, -20, 0].forEach((input, i) => {
       expect(Math.abs(outputDb(points, input) - (expected[i] ?? 0))).toBeLessThan(0.05)
@@ -45,8 +45,26 @@ describe('compressionCurve', () => {
   })
 
   it('gives output equal to input at a threshold of 0 dB', () => {
-    const points = compressionCurve(0, 12)
+    const points = compressionCurve(0, 12, 0)
     for (const { x, y } of points) expect(y).toBeCloseTo(x, 6)
+  })
+
+  it('at make-up 0, follows the diagonal below the threshold and ends below it by the compression', () => {
+    const points = compressionCurve(-40, 9, 0)
+
+    expect(outputDb(points, -60)).toBeCloseTo(-60, 6)
+    expect(outputDb(points, -40)).toBeCloseTo(-40, 6)
+    // The automatic gain is 0.6 times what the compressor takes off at 0 dB
+    expect(outputDb(points, 0)).toBeCloseTo(-makeupGainDb(-40, 9) / 0.6, 6)
+  })
+
+  it('raises the whole curve by the make-up gain', () => {
+    const flat = compressionCurve(-40, 9, 0)
+    const raised = compressionCurve(-40, 9, 6)
+
+    for (const input of [-60, -40, -20, 0]) {
+      expect(outputDb(raised, input)).toBeCloseTo(outputDb(flat, input) + 6, 6)
+    }
   })
 })
 

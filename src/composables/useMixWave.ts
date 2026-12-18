@@ -1,5 +1,4 @@
 import { audioEngine } from '@/audio/AudioEngine.ts'
-import { makeupGainDb } from '@/audio/compression.ts'
 import { addMix, EMPTY_MIX_WAVE, isSilent } from '@/audio/mix-wave.ts'
 import type { Compression } from '@/domain/sound-parameters.ts'
 import { useRafFn } from '@vueuse/core'
@@ -13,14 +12,12 @@ import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue
 export function useMixWave(
   active: MaybeRefOrGetter<boolean>,
   isPlaying: MaybeRefOrGetter<boolean>,
-  compression: MaybeRefOrGetter<Pick<Compression, 'threshold' | 'ratio'>>,
+  compression: MaybeRefOrGetter<Pick<Compression, 'makeup'>>,
 ) {
   const wave = shallowRef(EMPTY_MIX_WAVE)
 
-  const makeupDb = computed(() => {
-    const { threshold, ratio } = toValue(compression)
-    return makeupGainDb(threshold, ratio)
-  })
+  // The engine cancels the automatic gain, so the knob is the only gain behind the compressor
+  const makeupDb = computed(() => toValue(compression).makeup)
 
   const frames = useRafFn(
     () => {

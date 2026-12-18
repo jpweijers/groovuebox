@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGroovebox } from '@/domain/create.ts'
+import { makeupGainDb, toDb, toLinear } from '@/audio/compression.ts'
 import {
   FakeAudioContext,
   FakeOfflineAudioContext,
@@ -76,6 +77,90 @@ describe('the compressor', () => {
   })
 })
 
+describe('the make-up gain', () => {
+  async function openCompressor() {
+    const engine = await openEngine()
+    await engine.start()
+
+    const context = FakeAudioContext.current
+    const { compressor, gains, analysers } = context
+    const makeup = gains.find((gain) => compressor.outputs.includes(gain))!
+    const after = analysers.find((analyser) => makeup.outputs.includes(analyser))!
+
+    return { engine, context, compressor, makeup, after }
+  }
+
+  function compress(
+    engine: Engine,
+    compression: Partial<ReturnType<typeof createGroovebox>['compression']>,
+  ) {
+    const { tempo, tracks, compression: current } = createGroovebox()
+    engine.update({
+      tempo,
+      tracks,
+      soloedTrackIds: [],
+      compression: { ...current, ...compression },
+    })
+  }
+
+  it('sits right behind the compressor, in front of the speakers and the after measurement', async () => {
+    const { context, compressor, makeup, after } = await openCompressor()
+
+    expect(compressor.outputs).toEqual([makeup])
+    expect(makeup.outputs).toEqual(expect.arrayContaining([context.destination, after]))
+    expect(makeup.outputs).toHaveLength(2)
+  })
+
+  it('cancels the automatic gain at the defaults', async () => {
+    const { makeup } = await openCompressor()
+    const { threshold, ratio } = createGroovebox().compression
+
+    expect(makeup.gain.value).toBeCloseTo(toLinear(-makeupGainDb(threshold, ratio)), 10)
+  })
+
+  it('turns the sound down by about 11.45 dB at -40 dB and 9x with make-up 0', async () => {
+    const { engine, makeup } = await openCompressor()
+
+    compress(engine, { threshold: -40, ratio: 9, makeup: 0 })
+
+    expect(toDb(makeup.gain.value)).toBeCloseTo(-11.45, 1)
+  })
+
+  it('adds the make-up knob on top of the cancelled automatic gain', async () => {
+    const { engine, makeup } = await openCompressor()
+
+    compress(engine, { threshold: -40, ratio: 9, makeup: 6 })
+
+    expect(toDb(makeup.gain.value)).toBeCloseTo(6 - makeupGainDb(-40, 9), 10)
+  })
+
+  it('follows a change of the make-up alone', async () => {
+    const { engine, makeup } = await openCompressor()
+    const { threshold, ratio } = createGroovebox().compression
+
+    compress(engine, { makeup: 12 })
+
+    expect(toDb(makeup.gain.value)).toBeCloseTo(12 - makeupGainDb(threshold, ratio), 10)
+  })
+
+  it('follows a change of the threshold alone', async () => {
+    const { engine, makeup } = await openCompressor()
+    const { ratio } = createGroovebox().compression
+
+    compress(engine, { threshold: -30 })
+
+    expect(toDb(makeup.gain.value)).toBeCloseTo(-makeupGainDb(-30, ratio), 10)
+  })
+
+  it('does not give the make-up to the compressor itself', async () => {
+    const { engine, compressor } = await openCompressor()
+
+    compress(engine, { makeup: 6 })
+
+    expect(compressor).not.toHaveProperty('makeup')
+  })
+})
+
 describe('measuring the mix', () => {
   /** The nodes around the compressor, found by how they are connected. */
   async function openMix() {
@@ -85,11 +170,12 @@ describe('measuring the mix', () => {
     const context = FakeAudioContext.current
     const { compressor, gains, analysers, allDelays } = context
     const master = gains.find((gain) => gain.outputs.includes(compressor))!
-    const after = analysers.find((analyser) => compressor.outputs.includes(analyser))!
+    const makeup = gains.find((gain) => compressor.outputs.includes(gain))!
+    const after = analysers.find((analyser) => makeup.outputs.includes(analyser))!
     const before = analysers.find((analyser) => analyser !== after)!
     const lookahead = allDelays.find((delay) => delay.outputs.includes(before))!
 
-    return { engine, context, compressor, master, before, after, lookahead }
+    return { engine, context, compressor, makeup, master, before, after, lookahead }
   }
 
   it('gives nothing before the first start, and creates no AudioContext', async () => {
@@ -99,23 +185,23 @@ describe('measuring the mix', () => {
     expect(FakeAudioContext.instances).toHaveLength(0)
   })
 
-  it('measures before through a delay of 6 ms, and after right behind the compressor', async () => {
-    const { context, compressor, master, before, after, lookahead } = await openMix()
+  it('measures before through a delay of 6 ms, and after the make-up gain', async () => {
+    const { context, makeup, master, before, after, lookahead } = await openMix()
 
     expect(context.analysers).toHaveLength(2)
     expect(master.outputs).toContain(lookahead)
     expect(lookahead.delayTime.value).toBe(0.006)
     expect(lookahead.outputs).toEqual([before])
-    expect(compressor.outputs).toContain(after)
+    expect(makeup.outputs).toContain(after)
   })
 
   it('does not change what you hear', async () => {
-    const { context, compressor, master, before, after, lookahead } = await openMix()
+    const { context, compressor, makeup, master, before, after, lookahead } = await openMix()
 
     expect([before, after, lookahead].some((node) => isHeard(node))).toBe(false)
     expect(master.outputs).toEqual(expect.arrayContaining([compressor, lookahead]))
     expect(master.outputs).toHaveLength(2)
-    expect(compressor.outputs).toContain(context.destination)
+    expect(makeup.outputs).toContain(context.destination)
   })
 
   it('gives the latest samples before and after, with the sample rate and the time', async () => {

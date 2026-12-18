@@ -41,13 +41,17 @@ const PAGES: Record<string, ([string, number, number] | null)[]> = {
     null, // swing division, tested below
     ['offset', 17, 20],
   ],
-  COMP: [
+  'COMP I': [
     ['threshold', -33, -20],
     ['ratio', 7, 9],
     ['attack', 0.18, 0.5],
-    ['release', 0.19, 0.6],
+    ['makeup', 2.5, 6],
   ],
+  'COMP II': [['release', 0.19, 0.6]],
 }
+
+/** The pages of the whole mix instead of one track. */
+const COMP_PAGES = ['COMP I', 'COMP II']
 
 async function openPage(page: string) {
   const { useGroovebox } = await import('@/composables/useGroovebox.ts')
@@ -55,7 +59,7 @@ async function openPage(page: string) {
   const { default: HardwareEncoder } = await import('@/components/Hardware/HardwareEncoder.vue')
 
   const { state } = useGroovebox()
-  const settings = (page === 'COMP'
+  const settings = (COMP_PAGES.includes(page)
     ? state.value.compression
     : state.value.tracks[0]!) as unknown as Record<string, unknown>
   for (const knob of PAGES[page]!) if (knob) settings[knob[0]] = knob[1]
@@ -132,14 +136,42 @@ describe('Parameters', () => {
     expect(chosen).toEqual(choices)
   })
 
-  it('shows the settings of the open page, with units', async () => {
-    const { wrapper } = await openPage('COMP')
+  it.each([
+    { page: 'COMP I', params: ['THRESHOLD-33dB', 'RATIO7x', 'ATTACK0.18s', 'MAKEUP2.5dB'] },
+    // The display always has 4 places, like on the pages of a track with fewer knobs
+    { page: 'COMP II', params: ['RELEASE0.19s', '', '', ''] },
+  ])('shows the settings of the $page page, with units', async ({ page, params }) => {
+    const { wrapper } = await openPage(page)
 
-    expect(wrapper.findAll('.display__params span').map((param) => param.text())).toEqual([
-      'THRESHOLD-33dB',
-      'RATIO7x',
-      'ATTACK0.18s',
-      'RELEASE0.19s',
+    expect(wrapper.findAll('.display__params span').map((param) => param.text())).toEqual(params)
+  })
+
+  it.each(COMP_PAGES)(
+    'shows the %s page as G Global, with empty knobs after its own',
+    async (page) => {
+      const { wrapper } = await openPage(page)
+      const { default: HardwareEncoder } = await import('@/components/Hardware/HardwareEncoder.vue')
+      const row = wrapper
+        .findAll('.encoder-row')
+        .find((candidate) => (candidate.element as HTMLElement).style.display !== 'none')!
+
+      expect(wrapper.find('.display__top b').text()).toBe('G')
+      expect(wrapper.find('.display__top').text()).toContain('Global')
+      expect(row.findAllComponents(HardwareEncoder)).toHaveLength(4)
+    },
+  )
+
+  it('has 7 page buttons, with both COMP pages between CRUSH and Timing', async () => {
+    const { wrapper } = await openPage('Mix')
+
+    expect(wrapper.findAll('.pages button').map((button) => button.text().trim())).toEqual([
+      'Mix',
+      'Sound I',
+      'Sound II',
+      'CRUSH',
+      'COMP I',
+      'COMP II',
+      'Timing',
     ])
   })
 
@@ -189,22 +221,20 @@ describe('Parameters', () => {
   })
 
   describe('compression curve', () => {
-    const THRESHOLD = 0
-    const RATIO = 1
-    const ATTACK = 2
-    const RELEASE = 3
+    it.each(COMP_PAGES)(
+      'replaces the bars on the %s page, with a diagonal for no compression',
+      async (page) => {
+        const { wrapper } = await openPage(page)
+        await flushPromises()
 
-    it('replaces the bars on the COMP page, with a diagonal for no compression', async () => {
-      const { wrapper } = await openPage('COMP')
-      await flushPromises()
-
-      expect(wrapper.findAll('.wave .curve')).toHaveLength(1)
-      expect(wrapper.findAll('.wave .diagonal')).toHaveLength(1)
-      expect(wrapper.findAll('.wave i')).toHaveLength(0)
-    })
+        expect(wrapper.findAll('.wave .curve')).toHaveLength(1)
+        expect(wrapper.findAll('.wave .diagonal')).toHaveLength(1)
+        expect(wrapper.findAll('.wave i')).toHaveLength(0)
+      },
+    )
 
     it('runs from left to right, with a higher output further up', async () => {
-      const { wrapper } = await openPage('COMP')
+      const { wrapper } = await openPage('COMP I')
       const points = wrapper
         .find('.wave .curve')
         .attributes('points')!
@@ -219,12 +249,13 @@ describe('Parameters', () => {
     })
 
     it.each([
-      { setting: 'threshold', index: THRESHOLD, value: -50, changes: true },
-      { setting: 'ratio', index: RATIO, value: 15, changes: true },
-      { setting: 'attack', index: ATTACK, value: 0.9, changes: false },
-      { setting: 'release', index: RELEASE, value: 0.9, changes: false },
-    ])('changes with $setting: $changes', async ({ setting, index, value, changes }) => {
-      const { wrapper, knobs, settings } = await openPage('COMP')
+      { page: 'COMP I', setting: 'threshold', index: 0, value: -50, changes: true },
+      { page: 'COMP I', setting: 'ratio', index: 1, value: 15, changes: true },
+      { page: 'COMP I', setting: 'attack', index: 2, value: 0.9, changes: false },
+      { page: 'COMP I', setting: 'makeup', index: 3, value: 6, changes: true },
+      { page: 'COMP II', setting: 'release', index: 0, value: 0.9, changes: false },
+    ])('changes with $setting: $changes', async ({ page, setting, index, value, changes }) => {
+      const { wrapper, knobs, settings } = await openPage(page)
       const points = () => wrapper.find('.wave .curve').attributes('points')
       const before = points()
       expect(before).toBeTruthy()
@@ -236,7 +267,28 @@ describe('Parameters', () => {
       expect(points() !== before).toBe(changes)
     })
 
-    it.each(Object.keys(PAGES).filter((page) => page !== 'COMP'))(
+    it('rises with the make-up gain', async () => {
+      const { wrapper, settings } = await openPage('COMP I')
+      const { useGroovebox } = await import('@/composables/useGroovebox.ts')
+      /** The y of every point, from 0 at the top to 100 at the bottom. */
+      const heights = () =>
+        wrapper
+          .find('.wave .curve')
+          .attributes('points')!
+          .split(' ')
+          .map((point) => Number(point.split(',')[1]))
+      const before = heights()
+
+      useGroovebox().setCompressionParameter('makeup', Number(settings.makeup) + 6)
+      await nextTick()
+
+      // 6 of the 60 dB, at every point that was not already at the top
+      heights().forEach((y, index) => {
+        expect(y).toBeCloseTo(Math.max(0, before[index]! - 10), 6)
+      })
+    })
+
+    it.each(Object.keys(PAGES).filter((page) => !COMP_PAGES.includes(page)))(
       'is not on the %s page, which shows bars',
       async (page) => {
         const { wrapper } = await openPage(page)
@@ -250,7 +302,7 @@ describe('Parameters', () => {
 
   describe('mix wave', () => {
     async function openMix() {
-      const { wrapper, knobs } = await openPage('COMP')
+      const { wrapper, knobs } = await openPage('COMP I')
       const { useGroovebox } = await import('@/composables/useGroovebox.ts')
       const groovebox = useGroovebox()
       await flushPromises()
@@ -270,8 +322,10 @@ describe('Parameters', () => {
       const play = async (before: number, after: number) => {
         await groovebox.play()
         const context = FakeAudioContext.current
+        // The mix is measured after the make-up gain, which sits right behind the compressor
+        const makeup = context.gains.find((gain) => context.compressor.outputs.includes(gain))!
         for (const analyser of context.analysers) {
-          analyser.level = context.compressor.outputs.includes(analyser) ? after : before
+          analyser.level = makeup.outputs.includes(analyser) ? after : before
         }
         context.currentTime += 0.5
         vi.advanceTimersByTime(50)
@@ -280,6 +334,15 @@ describe('Parameters', () => {
 
       return { wrapper, knobs, heights, play }
     }
+
+    it('is on the COMP II page too', async () => {
+      const { wrapper } = await openPage('COMP II')
+      await flushPromises()
+
+      for (const shape of ['before', 'after', 'reduction']) {
+        expect(wrapper.findAll(`.wave .${shape}`)).toHaveLength(1)
+      }
+    })
 
     it('shows before, after and the reduction next to the curve', async () => {
       const { wrapper } = await openMix()
@@ -300,8 +363,8 @@ describe('Parameters', () => {
 
     it('shows the levels around the middle and the reduction from the top', async () => {
       const { knobs, heights, play } = await openMix()
-      // A ratio of 1 has no make-up gain
-      knobs[1]!.vm.$emit('update:modelValue', 1)
+      // Without make-up gain, all of the difference between before and after is reduction
+      knobs[3]!.vm.$emit('update:modelValue', 0)
       await play(0.8, 0.4)
 
       expect(Math.min(...heights('.before'))).toBeCloseTo(10)
@@ -454,7 +517,7 @@ describe('Parameters', () => {
       expect(bars()[MIDDLE]).toBeCloseTo(25)
     })
 
-    it('finishes the sweep after a visit to the COMP page', async () => {
+    it('finishes the sweep after a visit to the COMP I page', async () => {
       const { wrapper, start, dimmed, run } = await openHit()
       const open = (page: string) =>
         wrapper
@@ -465,7 +528,7 @@ describe('Parameters', () => {
       start()
       await nextTick()
       await run(20)
-      await open('COMP')
+      await open('COMP I')
       await run(20)
       await open('Mix')
       await run(20)

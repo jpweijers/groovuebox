@@ -74,18 +74,19 @@ describe('useMixWave', () => {
     expect(columns.value.every(({ before, after }) => before === 0.5 && after === 0.5)).toBe(true)
   })
 
-  it('leaves the make-up gain of the current settings out of the reduction', async () => {
+  it('leaves the make-up knob out of the reduction, not the automatic gain', async () => {
     const { inputs, columns, play, run } = await openWave({ isPlaying: true })
     play(0.5)
-    Object.assign(inputs.compression, { threshold: -40, ratio: 9 })
+    // The automatic gain is cancelled: at make-up 0, the same level before and after is no reduction
+    Object.assign(inputs.compression, { threshold: -40, ratio: 9, makeup: 0 })
     await run(100)
-    expect(columns.value[columns.value.length - 1]!.reductionDb).toBeCloseTo(-11.45, 1)
-
-    inputs.compression.threshold = 0
-    await run(100)
-
-    expect(columns.value[0]!.reductionDb).toBeCloseTo(-11.45, 1)
     expect(columns.value[columns.value.length - 1]!.reductionDb).toBeCloseTo(0)
+
+    inputs.compression.makeup = 6
+    await run(100)
+
+    expect(columns.value[0]!.reductionDb).toBeCloseTo(0)
+    expect(columns.value[columns.value.length - 1]!.reductionDb).toBeCloseTo(-6)
   })
 
   it('keeps running after stop while there is sound', async () => {

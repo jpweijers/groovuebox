@@ -59,12 +59,16 @@ export function makeupGainDb(thresholdDb: number, ratio: number): number {
 }
 
 /**
- * The compression curve as the browser's compressor draws it, with automatic make-up gain.
+ * The compression curve with the given make-up gain in dB, instead of the browser's automatic one.
  * Points run from the lowest to the highest input level. Both axes go from 0 (-60 dB) to 1 (0 dB).
  */
-export function compressionCurve(thresholdDb: number, ratio: number): { x: number; y: number }[] {
+export function compressionCurve(
+  thresholdDb: number,
+  ratio: number,
+  makeupDb: number,
+): { x: number; y: number }[] {
   const saturate = createSaturation(thresholdDb, ratio)
-  const makeup = toLinear(makeupGainDb(thresholdDb, ratio))
+  const makeup = toLinear(makeupDb)
 
   return Array.from({ length: POINT_COUNT }, (_, i) => {
     const x = i / (POINT_COUNT - 1)

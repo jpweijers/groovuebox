@@ -39,10 +39,11 @@ const pages = computed<Page[]>(() => [
   { name: 'Sound II', knobs: trackKnobs('delay', 'delayFeedback', 'delayDivision') },
   { name: 'CRUSH', knobs: trackKnobs('bitDepth', 'sampleRateReduction') },
   {
-    name: 'COMP',
+    name: 'COMP I',
     global: true,
-    knobs: compressionKnobs('threshold', 'ratio', 'attack', 'release'),
+    knobs: compressionKnobs('threshold', 'ratio', 'attack', 'makeup'),
   },
+  { name: 'COMP II', global: true, knobs: compressionKnobs('release') },
   { name: 'Timing', knobs: trackKnobs('swing', 'swingDivision', 'offset') },
 ])
 
@@ -113,8 +114,8 @@ const { bars: wave, lit } = useWaveform(
 const curve = computed(() => {
   if (!page.value.global) return undefined
 
-  const { threshold, ratio } = state.value.compression
-  return compressionCurve(threshold, ratio)
+  const { threshold, ratio, makeup } = state.value.compression
+  return compressionCurve(threshold, ratio, makeup)
 })
 
 const { columns } = useMixWave(
@@ -185,7 +186,7 @@ const mix = computed(() => (page.value.global ? toMixPicture(columns.value) : un
 
 .pages {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 12px;
 }
 </style>
