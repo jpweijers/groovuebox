@@ -62,3 +62,13 @@ html {
 body {
   margin: 0;
 }
+
+/* Kiosk: no zoom, bounce, pull-to-refresh, text selection or long-press menu anywhere */
+html,
+body {
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

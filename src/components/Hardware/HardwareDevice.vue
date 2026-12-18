@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
 import { useFitScale } from '@/composables/useFitScale.ts'
+import FullscreenButton from '@/components/FullscreenButton.vue'
 
 const scene = useTemplateRef<HTMLElement>('scene')
 const device = useTemplateRef<HTMLElement>('device')
@@ -9,6 +10,7 @@ const fit = useFitScale(scene, device)
 
 <template>
   <main ref="scene" class="scene">
+    <FullscreenButton />
     <div class="fit" :style="{ width: `${fit.width.value}px`, height: `${fit.height.value}px` }">
       <section ref="device" class="device" :style="{ transform: `scale(${fit.scale.value})` }">
         <div class="top-shell">
@@ -36,6 +38,7 @@ const fit = useFitScale(scene, device)
 }
 
 .scene {
+  position: relative;
   height: 100dvh;
   overflow: hidden;
   display: grid;

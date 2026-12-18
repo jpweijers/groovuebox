@@ -1,7 +1,7 @@
 ---
 id: 19
 title: "Kiosk basics for a party: fullscreen, screen stays on, no zooming"
-status: spec'd
+status: done
 created: 2026-12-18
 updated: 2026-12-18
 ---
@@ -23,3 +23,12 @@ Carried over from ticket 17 (one finger on touch screens):
 Out of scope: locking the tablet itself (Guided Access on iOS, screen pinning on Android). Just mention these in the README.
 
 Depends on: Open the dev server on a phone over HTTPS. Source: the tablet/party request.
+
+## Manual check (step 8), 2026-12-18
+Done by the owner. Every item passes, with these notes:
+- Desktop Chrome, `pnpm build && pnpm preview` on `localhost`: the corner button enters and leaves fullscreen; the worker is active with the 6 samples cached; offline, a reload still shows the groovebox and PLAY gives sound.
+- iPhone 13, Safari, `pnpm dev:device`: no fullscreen button; no pinch zoom, double-tap zoom, bounce or pull-to-refresh; no text selection or long-press menu; the screen stays on for 2+ minutes, also after switching apps and back.
+- Brave on the iPhone: the first double tap on a knob no longer zooms.
+- Home-screen app on the iPhone: opens without Safari bars, with the GrooVueBox name. The icon doesn't show yet: over the dev server's self-signed certificate iOS can't fetch `apple-touch-icon` and uses a fallback. The page links it and the server serves it; expected to work once the app is properly hosted over trusted HTTPS.
+- Changed during this step: the icon was redrawn as a small groovebox (screen with a waveform, four knobs, four pads) in the house colours, instead of the 4×4 step grid the spec describes; the maskable and Apple icons get the `--scene-edge` background instead of white.
+- Not fixable from a web page: the iOS home indicator (the swipe-up bar) stays visible; Guided Access disables its gesture.

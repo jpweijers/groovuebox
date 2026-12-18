@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64">
+  <title>GrooVueBox</title>
+  <!-- Colours from src/assets/main.css; the wood is the average of public/wood.png. -->
+  <defs>
+    <clipPath id="body"><rect width="64" height="64" rx="12"/></clipPath>
+    <g id="dial">
+      <circle r="5.6" fill="#111311"/>
+      <circle r="4.6" fill="#555955"/>
+      <path d="M0-3.8V-1.6" stroke="#d8d5ca" stroke-width="1.7" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <g clip-path="url(#body)">
+    <rect width="64" height="64" fill="#272927"/>
+    <path d="M0 0H4V64H0ZM60 0H64V64H60Z" fill="#3a271d"/>
+  </g>
+  <rect x="8" y="7" width="48" height="20" rx="3" fill="#111a12"/>
+  <path d="M12 17H16L19 11L23 23L27 12L31 21L35 14L39 19L42 16L45 17H52" fill="none" stroke="#9cdda3" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+  <use href="#dial" transform="translate(14 36) rotate(-40)"/>
+  <use href="#dial" transform="translate(26 36) rotate(25)"/>
+  <use href="#dial" transform="translate(38 36) rotate(65)"/>
+  <use href="#dial" transform="translate(50 36) rotate(-15)"/>
+  <g fill="#505450">
+    <rect x="8" y="46" width="9" height="11" rx="1.6" fill="#72d66b"/>
+    <rect x="21" y="46" width="9" height="11" rx="1.6"/>
+    <rect x="34" y="46" width="9" height="11" rx="1.6" fill="#72d66b"/>
+    <rect x="47" y="46" width="9" height="11" rx="1.6" fill="#f2a83b"/>
+  </g>
+</svg>
