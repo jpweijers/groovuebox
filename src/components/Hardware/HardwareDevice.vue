@@ -1,21 +1,32 @@
+<script setup lang="ts">
+import { useTemplateRef } from 'vue'
+import { useFitScale } from '@/composables/useFitScale.ts'
+
+const scene = useTemplateRef<HTMLElement>('scene')
+const device = useTemplateRef<HTMLElement>('device')
+const fit = useFitScale(scene, device)
+</script>
+
 <template>
-  <main class="scene">
-    <section class="device">
-      <div class="top-shell">
-        <div class="wood wood--left" />
-        <div class="face">
-          <span class="screw screw--tl"></span>
-          <span class="screw screw--tr"></span>
-          <span class="screw screw--bl"></span>
-          <span class="screw screw--br"></span>
+  <main ref="scene" class="scene">
+    <div class="fit" :style="{ width: `${fit.width.value}px`, height: `${fit.height.value}px` }">
+      <section ref="device" class="device" :style="{ transform: `scale(${fit.scale.value})` }">
+        <div class="top-shell">
+          <div class="wood wood--left" />
+          <div class="face">
+            <span class="screw screw--tl"></span>
+            <span class="screw screw--tr"></span>
+            <span class="screw screw--bl"></span>
+            <span class="screw screw--br"></span>
 
-          <div class="header"><strong>GROOVUEBOX</strong><span>super beatmaker v0.0.1</span></div>
+            <div class="header"><strong>GROOVUEBOX</strong><span>super beatmaker v0.0.1</span></div>
 
-          <slot />
+            <slot />
+          </div>
+          <div class="wood wood--right" />
         </div>
-        <div class="wood wood--right" />
-      </div>
-    </section>
+      </section>
+    </div>
   </main>
 </template>
 
@@ -25,10 +36,12 @@
 }
 
 .scene {
-  min-height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   display: grid;
   place-items: center;
-  padding: 64px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   background: radial-gradient(
     circle at 50% 20%,
     var(--scene-highlight) 0,
@@ -39,9 +52,15 @@
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* Takes the scaled size, so the device's unscaled layout box doesn't count */
+.fit {
+  position: relative;
+}
+
 .device {
   position: relative;
-  width: min(1180px, 96vw);
+  width: 1180px;
+  transform-origin: top left;
   filter: drop-shadow(0 34px 28px rgb(0 0 0 / 0.52));
 }
 
@@ -54,7 +73,6 @@
 .face {
   position: relative;
   z-index: 2;
-  min-height: 620px;
   padding: 28px 32px 36px;
   background:
     linear-gradient(

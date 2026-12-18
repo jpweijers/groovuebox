@@ -1,7 +1,7 @@
 ---
 id: 18
 title: Fit the groovebox on a landscape screen, from iPhone 13 to tablet
-status: spec'd
+status: done
 created: 2026-12-18
 updated: 2026-12-18
 ---
@@ -20,3 +20,10 @@ To decide in the spec:
 Out of scope: a real portrait layout, kiosk features such as fullscreen and keeping the screen awake (separate ticket).
 
 Depends on: Open the dev server on a phone over HTTPS. Can be built next to the touch ticket. Source: the tablet/party request.
+
+## Manual check (step 6), 2026-12-18
+Run with `pnpm dev:device`. Every item passes:
+- iPhone 13, Safari, landscape: everything visible without scrolling, nothing under the notch, background edge to edge. A knob drag, a step tap, a step drag and Play work.
+- iPhone, portrait: small but everything visible, no scrolling.
+- Chrome DevTools at 1280 × 800: fits without scrolling, barely scaled down.
+- Desktop at 1180 px or wider: looks the same as before, apart from the outer spacing.

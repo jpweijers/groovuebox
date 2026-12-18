@@ -52,3 +52,13 @@
 * {
   box-sizing: border-box;
 }
+
+/* Whatever Safari paints itself, outside the scene, stays dark too */
+html {
+  background: var(--scene-edge);
+}
+
+/* The scene fills the viewport edge to edge, without scrolling */
+body {
+  margin: 0;
+}
