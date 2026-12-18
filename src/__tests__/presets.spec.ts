@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createGroovebox } from '@/domain/create.ts'
 import { PRESETS, applyPreset, parseSteps } from '@/domain/presets.ts'
 import { toCompression, toTrackParameters } from '@/domain/sound-parameters.ts'
+import { TRACK_TYPES } from '@/domain/track-types.ts'
 
 describe('parseSteps', () => {
   it('turns x, o and - into 16 steps', () => {
@@ -30,13 +32,53 @@ describe('PRESETS', () => {
     expect(PRESETS[0]?.tempo).toBe(90)
   })
 
-  it('only names tracks that exist in a new groovebox', () => {
-    const names = createGroovebox().tracks.map((track) => track.name)
+  it('has Boom Bap, House, Techno and Trap, in that order, with their tempos', () => {
+    expect(PRESETS.map(({ name, tempo }) => [name, tempo])).toEqual([
+      ['Boom Bap', 90],
+      ['House', 124],
+      ['Techno', 130],
+      ['Trap', 140],
+    ])
+  })
+
+  it('gives every type a pattern and a sample file in House, Techno and Trap', () => {
+    for (const preset of PRESETS.slice(1)) {
+      for (const { type } of TRACK_TYPES) {
+        const track = preset.tracks[type]
+        expect(track?.steps, `${preset.name} ${type}`).toBeDefined()
+        expect(track?.sample, `${preset.name} ${type}`).toMatch(/^[A-Za-z0-9_]+\.wav$/)
+      }
+    }
+  })
+
+  it('has unique names, folders and sample files', () => {
+    const files = PRESETS.flatMap((preset) =>
+      Object.values(preset.tracks).flatMap((track) => (track.sample ? [track.sample] : [])),
+    )
+
+    expect(new Set(PRESETS.map((preset) => preset.name)).size).toBe(PRESETS.length)
+    expect(new Set(PRESETS.map((preset) => preset.folder)).size).toBe(PRESETS.length)
+    expect(new Set(files).size).toBe(files.length)
+    expect(PRESETS.slice(1).map((preset) => preset.folder)).toEqual(['house', 'techno', 'trap'])
+  })
+
+  it('only names track types that exist in a new groovebox', () => {
+    const types = createGroovebox().tracks.map((track) => track.type)
 
     for (const preset of PRESETS) {
-      for (const name of Object.keys(preset.tracks)) {
-        expect(names).toContain(name)
+      for (const type of Object.keys(preset.tracks)) {
+        expect(types).toContain(type)
       }
+    }
+  })
+
+  it('has every Boom Bap sample file in public/', () => {
+    const boomBap = PRESETS[0]!
+
+    for (const track of Object.values(boomBap.tracks)) {
+      if (!track.sample) continue
+      const file = `public/samples/${boomBap.folder}/${track.sample}`
+      expect(existsSync(file), file).toBe(true)
     }
   })
 
@@ -54,10 +96,12 @@ describe('applyPreset', () => {
     const state = createGroovebox()
     state.tempo = 200
     state.selectedTrack = 3
+    state.preset = 'Wrecked'
     state.compression = toCompression({ threshold: -50, ratio: 20, makeup: 12 })
     for (const track of state.tracks) {
       track.steps = track.steps.map(() => ({ active: true, velocity: 0.2 }))
       track.muted = true
+      track.sampleUrl = '/samples/wrecked.wav'
       Object.assign(
         track,
         toTrackParameters({ volume: 0.1, filter: 100, distortion: 1, swing: 70 }),
@@ -74,17 +118,27 @@ describe('applyPreset', () => {
     const result = applyPreset(wrecked, boomBap)
 
     expect(result.tempo).toBe(90)
+    expect(result.preset).toBe('Boom Bap')
+    expect(result.tracks.map((track) => track.sampleUrl)).toEqual([
+      '/samples/boom-bap/BB_KCK_Dusty_01.wav',
+      '/samples/boom-bap/BB_SNR_Crack_04.wav',
+      '/samples/boom-bap/BB_HAT_Closed_02.wav',
+      '/samples/boom-bap/BB_HAT_Open_01.wav',
+      '',
+      '/samples/boom-bap/BB_BASS_80_Gm.wav',
+      '',
+      '/samples/boom-bap/BB_FX_JazzLoop_90.wav',
+    ])
     expect(result.compression).toEqual(toCompression())
     result.tracks.forEach((track, index) => {
-      const preset = boomBap.tracks[track.name]
+      const preset = boomBap.tracks[track.type]
       expect(track.steps).toEqual(parseSteps(preset!.steps))
       expect(track.muted).toBe(false)
       expect(track).toMatchObject({
         ...toTrackParameters(),
         swing: 58,
         swingDivision: 16,
-        name: fresh.tracks[index]!.name,
-        sampleUrl: fresh.tracks[index]!.sampleUrl,
+        type: fresh.tracks[index]!.type,
         chokeGroup: fresh.tracks[index]!.chokeGroup,
       })
     })
@@ -100,13 +154,20 @@ describe('applyPreset', () => {
   })
 
   it('gives tracks the preset does not name empty steps and default sounds', () => {
-    const preset = { name: 'Tiny', tempo: 100, tracks: { Kick: { steps: 'x---------------' } } }
+    const preset = {
+      name: 'Tiny',
+      folder: 'tiny',
+      tempo: 100,
+      tracks: { kick: { steps: 'x---------------', sample: 'KCK.wav' } },
+    }
 
     const result = applyPreset(wreck(), preset)
 
-    const bass = result.tracks.find((track) => track.name === 'Bass')!
+    const bass = result.tracks.find((track) => track.type === 'bass')!
     expect(bass.steps.every((step) => !step.active)).toBe(true)
     expect(bass).toMatchObject(toTrackParameters())
+    expect(bass.sampleUrl).toBe('')
+    expect(result.tracks[0]!.sampleUrl).toBe('/samples/tiny/KCK.wav')
     expect(result.tracks[0]!.steps[0]).toEqual({ active: true, velocity: 1 })
   })
 

@@ -30,6 +30,11 @@ const runtimeState = ref<RuntimeState>({
   soloedTrackIds: [],
 })
 
+// Saves from before track types point at samples that no longer exist: start them afresh
+if (persistedState.value.tracks.some((track) => !track.type)) {
+  persistedState.value = createGroovebox()
+}
+
 // Saved grooveboxes can predate a sound parameter or its current limits
 persistedState.value.compression = toCompression(persistedState.value.compression)
 for (const track of persistedState.value.tracks) {
@@ -98,10 +103,34 @@ export function useGroovebox() {
     }
   }
 
-  /** Brings back the starting groove, keeping track ids so the engine keeps its channels. */
-  function resetToStartingGroove(): void {
-    persistedState.value = applyPreset(persistedState.value, PRESETS[0]!)
+  /** Where the current preset is in `PRESETS`. A name that is no longer there counts as the first. */
+  function currentPresetIndex(): number {
+    return Math.max(
+      0,
+      PRESETS.findIndex((preset) => preset.name === persistedState.value.preset),
+    )
+  }
+
+  /**
+   * Loads a preset, keeping track ids so the engine keeps its channels.
+   * Playback carries on, or stays stopped.
+   */
+  function loadPreset(index: number): void {
+    persistedState.value = applyPreset(persistedState.value, PRESETS[index]!)
     runtimeState.value.soloedTrackIds = []
+  }
+
+  /** Brings back the groove of the current preset. */
+  function resetToStartingGroove(): void {
+    loadPreset(currentPresetIndex())
+  }
+
+  function nextPreset(): void {
+    loadPreset((currentPresetIndex() + 1) % PRESETS.length)
+  }
+
+  function previousPreset(): void {
+    loadPreset((currentPresetIndex() - 1 + PRESETS.length) % PRESETS.length)
   }
 
   async function play(): Promise<void> {
@@ -184,6 +213,8 @@ export function useGroovebox() {
     toggleStep,
     resetAllTracks,
     resetToStartingGroove,
+    nextPreset,
+    previousPreset,
     play,
     stop,
     setTrackParameter,

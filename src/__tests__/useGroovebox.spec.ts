@@ -42,11 +42,48 @@ afterEach(() => {
 })
 
 describe('opening a saved groovebox', () => {
+  it('replaces a save from before track types with a fresh starting groove', async () => {
+    const names = ['Kick', 'Snare', 'Close Hat', 'Open Hat', 'Jazz', 'Bass', 'Track 7', 'Track 8']
+    const urls = ['kick', 'snare', 'hh', 'oh', 'jazz', 'bass_80_gm', '', '']
+    const old = createGroovebox()
+    const oldTracks = old.tracks.map(({ type: _type, ...track }, index) => ({
+      ...track,
+      name: names[index],
+      sampleUrl: urls[index] ? `/samples/${urls[index]}.wav` : '',
+      steps: track.steps.map(() => ({ active: true, velocity: 1 })),
+    }))
+    const { preset: _preset, ...oldState } = old
+
+    groovebox = await openWith({ ...oldState, tempo: 150, tracks: oldTracks })
+
+    const fresh = createGroovebox()
+    expect(groovebox.state.value).toMatchObject({
+      ...fresh,
+      tracks: fresh.tracks.map(({ id: _id, ...track }) => track),
+    })
+    expect(groovebox.state.value.tracks.map((track) => track.id)).not.toEqual(
+      oldTracks.map((track) => track.id),
+    )
+  })
+
+  it('keeps a current save as it is', async () => {
+    const saved = savedGroovebox((state) => {
+      state.tempo = 133
+      state.selectedTrack = 5
+      state.tracks[1]!.steps[3]!.active = true
+      state.tracks[2]!.muted = true
+    })
+
+    groovebox = await openWith(saved)
+
+    expect(groovebox.state.value).toMatchObject(saved)
+  })
+
   it('fills in settings that older saves do not have', async () => {
     const { tempo, selectedTrack, tracks } = createGroovebox()
-    const oldTracks = tracks.map(({ id, name, sampleUrl, volume, pan, steps, muted }) => ({
+    const oldTracks = tracks.map(({ id, type, sampleUrl, volume, pan, steps, muted }) => ({
       id,
-      name,
+      type,
       sampleUrl,
       volume,
       pan,
@@ -113,13 +150,13 @@ describe('opening a saved groovebox', () => {
 describe('the selected track', () => {
   it('follows the selection and goes back to Kick on Clear All', async () => {
     groovebox = await openWith(savedGroovebox())
-    expect(groovebox.selectedTrack.value.name).toBe('Kick')
+    expect(groovebox.selectedTrack.value.type).toBe('kick')
 
     groovebox.selectTrack(2)
-    expect(groovebox.selectedTrack.value.name).toBe('Close Hat')
+    expect(groovebox.selectedTrack.value.type).toBe('closedHat')
 
     groovebox.resetAllTracks()
-    expect(groovebox.selectedTrack.value.name).toBe('Kick')
+    expect(groovebox.selectedTrack.value.type).toBe('kick')
   })
 })
 
@@ -309,6 +346,74 @@ describe('Reset to the starting groove', () => {
   })
 })
 
+describe('switching presets', () => {
+  it('goes from Boom Bap through House, Techno and Trap, and wraps around both ways', async () => {
+    groovebox = await openWith(savedGroovebox())
+    const names: string[] = []
+
+    for (let switches = 0; switches < 4; switches++) {
+      groovebox.nextPreset()
+      names.push(groovebox.state.value.preset)
+    }
+    expect(names).toEqual(['House', 'Techno', 'Trap', 'Boom Bap'])
+
+    groovebox.previousPreset()
+    expect(groovebox.state.value.preset).toBe('Trap')
+    expect(groovebox.state.value.tempo).toBe(140)
+    groovebox.nextPreset()
+    expect(groovebox.state.value.preset).toBe('Boom Bap')
+    expect(groovebox.state.value.tempo).toBe(90)
+  })
+
+  it('loads the preset with its samples, keeping the track ids and the selected track, and clears solo', async () => {
+    groovebox = await openWith(savedGroovebox((saved) => (saved.selectedTrack = 5)))
+    const ids = groovebox.state.value.tracks.map(({ id }) => id)
+    groovebox.toggleSolo(ids[1]!)
+
+    groovebox.nextPreset()
+
+    const { tracks, soloedTrackIds, selectedTrack, tempo } = groovebox.state.value
+    expect(tempo).toBe(124)
+    expect(tracks.map(({ id }) => id)).toEqual(ids)
+    expect(selectedTrack).toBe(5)
+    expect(soloedTrackIds).toEqual([])
+    expect(tracks[0]!.sampleUrl).toBe('/samples/house/HS_KCK_Round_01.wav')
+  })
+
+  it('keeps playing when it was playing', async () => {
+    groovebox = await openWith(savedGroovebox())
+    await groovebox.play()
+
+    groovebox.nextPreset()
+
+    expect(groovebox.state.value.isPlaying).toBe(true)
+  })
+
+  it('stays stopped when it was stopped', async () => {
+    groovebox = await openWith(savedGroovebox())
+
+    groovebox.previousPreset()
+
+    expect(groovebox.state.value.isPlaying).toBe(false)
+    vi.advanceTimersByTime(1000)
+    expect(FakeAudioContext.instances).toHaveLength(0)
+  })
+
+  it('makes Reset go back to the current preset', async () => {
+    groovebox = await openWith(savedGroovebox())
+    groovebox.nextPreset()
+    groovebox.setBpm(170)
+    groovebox.toggleStep(groovebox.state.value.tracks[0]!.id, 1)
+
+    groovebox.resetToStartingGroove()
+
+    const { preset, tempo, tracks } = groovebox.state.value
+    expect(preset).toBe('House')
+    expect(tempo).toBe(124)
+    expect(tracks[0]!.steps.filter((step) => step.active)).toHaveLength(4)
+  })
+})
+
 describe('the current hits', () => {
   /** Lets the clock run, so that hits become due and are heard. */
   function listen(seconds: number) {
@@ -491,15 +596,17 @@ describe('while samples are loading', () => {
     expect(fetch).toHaveBeenCalledTimes(6)
   })
 
-  it('turns Play off when loading fails, and can try again', async () => {
+  it('keeps playing when a sample fails to load, and tries it again on the next Play', async () => {
     groovebox = await openWith(savedGroovebox())
     vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'))
 
-    await expect(groovebox.play()).rejects.toThrow('offline')
-    expect(groovebox.state.value.isPlaying).toBe(false)
-
     await groovebox.play()
     expect(groovebox.state.value.isPlaying).toBe(true)
+    expect(fetch).toHaveBeenCalledTimes(6)
+
+    groovebox.stop()
+    await groovebox.play()
+    expect(fetch).toHaveBeenCalledTimes(7)
   })
 })
 

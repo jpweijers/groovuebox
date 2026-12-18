@@ -3,19 +3,20 @@ import { onBeforeUnmount, ref } from 'vue'
 
 export type BacklightColor = 'amber' | 'green' | 'red' | 'blue' | 'white'
 
-const HOLD_DURATION_MS = 1000
-
 const props = withDefaults(
   defineProps<{
     active?: boolean
     color?: BacklightColor
-    /** Only acts after being held for a second, and then emits `hold` instead of relying on a click. */
+    /** Only acts after being held, and then emits `hold` instead of relying on a click. */
     hold?: boolean
+    /** How long `hold` takes. A second by default: long enough that a bump does nothing. */
+    holdMs?: number
   }>(),
   {
     active: false,
     color: 'green',
     hold: false,
+    holdMs: 1000,
   },
 )
 
@@ -43,7 +44,7 @@ function press(event: PointerEvent): void {
   holdTimer = setTimeout(() => {
     cancelHold()
     emit('hold')
-  }, HOLD_DURATION_MS)
+  }, props.holdMs)
 }
 
 // With the pointer captured, the browser sends no `pointerleave` while the finger is down,
@@ -84,6 +85,7 @@ onBeforeUnmount(cancelHold)
   <button
     class="hardware-button"
     :class="{ pressed, holding }"
+    :style="{ '--hold-duration': `${holdMs}ms` }"
     @pointerdown="press"
     @pointermove="move"
     @pointerup="release"
@@ -195,7 +197,7 @@ onBeforeUnmount(cancelHold)
 
 .holding .hold-fill {
   transform: scaleY(1);
-  transition: transform 1s linear;
+  transition: transform var(--hold-duration) linear;
 }
 
 .backlight-amber {

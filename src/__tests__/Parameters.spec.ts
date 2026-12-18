@@ -161,6 +161,22 @@ describe('Parameters', () => {
     },
   )
 
+  it.each([
+    { track: 0, shown: 'BB_KCK_Dusty_01.wav' },
+    { track: 4, shown: 'Perc' },
+  ])(
+    'shows the sample file of track $track, or its type without one: $shown',
+    async ({ track, shown }) => {
+      const { useGroovebox } = await import('@/composables/useGroovebox.ts')
+      const { wrapper } = await openPage('Mix')
+
+      useGroovebox().selectTrack(track)
+      await nextTick()
+
+      expect(wrapper.find('.display__top').text()).toContain(shown)
+    },
+  )
+
   it('has 7 page buttons, with both COMP pages between CRUSH and Timing', async () => {
     const { wrapper } = await openPage('Mix')
 
@@ -202,7 +218,7 @@ describe('Parameters', () => {
       groovebox.selectTrack(6)
       await flushPromises()
 
-      expect(groovebox.selectedTrack.value.name).toBe('Track 7')
+      expect(groovebox.selectedTrack.value.type).toBe('chord')
       expect(bars()).toEqual([])
     })
 

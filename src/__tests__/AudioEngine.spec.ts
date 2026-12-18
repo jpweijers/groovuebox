@@ -67,6 +67,105 @@ describe('loading one sample', () => {
   })
 })
 
+describe('changing a sample', () => {
+  const NEW_URL = '/samples/house/HS_KCK_Round_01.wav'
+
+  /** Starts the engine with the starting groove, and gives a way to change the kick's sample. */
+  async function openPlaying() {
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const state = createGroovebox()
+    const audible = () => ({ ...state, soloedTrackIds: [] })
+    audioEngine.update(audible())
+    await audioEngine.start()
+    const kick = state.tracks[0]!
+    const hit = (time: number) =>
+      audioEngine.playSample({
+        trackId: kick.id,
+        chokeGroup: null,
+        time,
+        velocity: 1,
+        pitch: 0,
+        decay: 2_000,
+      })
+    const lastBuffer = () => FakeAudioContext.current.sources.slice(-1)[0]!.buffer
+    const changeKick = (url: string) => {
+      kick.sampleUrl = url
+      audioEngine.update(audible())
+    }
+    return { engine: audioEngine, state, kick, hit, lastBuffer, changeKick }
+  }
+
+  it('plays the old sample until the new one has loaded, then the new one, on the same channel', async () => {
+    const { engine, kick, hit, lastBuffer, changeKick } = await openPlaying()
+    const oldBuffer = await engine.loadSample(kick.sampleUrl)
+    const crushers = FakeAudioContext.current.crushers.length
+    let finish!: () => void
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (finish = resolve))
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) } as Response
+    })
+
+    changeKick(NEW_URL)
+    hit(1)
+    expect(lastBuffer()).toBe(oldBuffer)
+
+    finish()
+    await vi.waitFor(async () => {
+      hit(2)
+      expect(lastBuffer()).toBe(await engine.loadSample(NEW_URL))
+    })
+    expect(lastBuffer()).not.toBe(oldBuffer)
+    expect(FakeAudioContext.current.crushers).toHaveLength(crushers)
+  })
+
+  it('leaves a track silent when its sample cannot be loaded, while the others play', async () => {
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const state = createGroovebox()
+    const [kick, snare] = state.tracks
+    vi.mocked(fetch).mockImplementation(async (url) =>
+      url === kick!.sampleUrl
+        ? ({ ok: false } as Response)
+        : ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) } as Response),
+    )
+    audioEngine.update({ ...state, soloedTrackIds: [] })
+
+    await expect(audioEngine.start()).resolves.toBe(true)
+    const hit = (trackId: string) =>
+      audioEngine.playSample({
+        trackId,
+        chokeGroup: null,
+        time: 1,
+        velocity: 1,
+        pitch: 0,
+        decay: 2_000,
+      })
+
+    expect(() => hit(kick!.id)).not.toThrow()
+    expect(FakeAudioContext.current.sources).toHaveLength(0)
+    hit(snare!.id)
+    expect(FakeAudioContext.current.sources).toHaveLength(1)
+  })
+
+  it('leaves a track silent when a changed sample cannot be loaded', async () => {
+    const { hit, changeKick } = await openPlaying()
+    const sources = () => FakeAudioContext.current.sources.length
+    hit(1)
+    expect(sources()).toBe(1)
+    vi.mocked(fetch).mockImplementation(async () => ({ ok: false }) as Response)
+
+    changeKick('/samples/house/missing.wav')
+
+    // Not the old sample either: that only plays while the new one is still loading
+    await vi.waitFor(() => {
+      const before = sources()
+      hit(2)
+      expect(sources()).toBe(before)
+    })
+  })
+})
+
 describe('the compressor', () => {
   it('gets the knee that the compression curve is drawn with', async () => {
     const engine = await openEngine()

@@ -49,8 +49,8 @@ describe('HardwareButton hold', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  function mountHold() {
-    const wrapper = mount(HardwareButton, { props: { hold: true } })
+  function mountHold(holdMs?: number) {
+    const wrapper = mount(HardwareButton, { props: { hold: true, holdMs } })
     const button = wrapper.element as HTMLElement
     // jsdom has no pointer capture
     button.setPointerCapture = vi.fn()
@@ -66,6 +66,18 @@ describe('HardwareButton hold', () => {
     await pointer(wrapper, 'pointerdown')
     expect(button.setPointerCapture).toHaveBeenCalledWith(1)
     vi.advanceTimersByTime(999)
+    expect(wrapper.emitted('hold')).toBeUndefined()
+
+    vi.advanceTimersByTime(1)
+    expect(wrapper.emitted('hold')).toHaveLength(1)
+  })
+
+  it('can take a shorter hold, and fills over that time', async () => {
+    const { wrapper } = mountHold(400)
+
+    expect((wrapper.element as HTMLElement).style.getPropertyValue('--hold-duration')).toBe('400ms')
+    await pointer(wrapper, 'pointerdown')
+    vi.advanceTimersByTime(399)
     expect(wrapper.emitted('hold')).toBeUndefined()
 
     vi.advanceTimersByTime(1)

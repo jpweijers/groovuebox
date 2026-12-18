@@ -2,9 +2,22 @@
 import HardwareSection from '@/components/Hardware/HardwareSection.vue'
 import { useGroovebox } from '@/composables/useGroovebox.ts'
 import HardwareButton, { type BacklightColor } from '@/components/Hardware/HardwareButton.vue'
+import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
 import type { Track } from '@/domain/track.interface.ts'
 
-const { state, selectedTrack, selectTrack, toggleMute, toggleSolo, isTrackSoloed } = useGroovebox()
+/** Quicker than Clear All and Reset: switching genres is part of playing, not a do-over. */
+const PRESET_HOLD_MS = 400
+
+const {
+  state,
+  selectedTrack,
+  selectTrack,
+  toggleMute,
+  toggleSolo,
+  isTrackSoloed,
+  nextPreset,
+  previousPreset,
+} = useGroovebox()
 
 function trackColor(track: Track): BacklightColor {
   if (isTrackSoloed(track.id)) return 'red'
@@ -19,6 +32,15 @@ function isBacklit(track: Track): boolean {
 </script>
 <template>
   <HardwareSection class="tracks" title="Tracks">
+    <div class="preset">
+      <HardwareButton class="preset__arrow" hold :hold-ms="PRESET_HOLD_MS" @hold="previousPreset()"
+        >◀</HardwareButton
+      >
+      <HardwareLCD class="preset__name">{{ state.preset }}</HardwareLCD>
+      <HardwareButton class="preset__arrow" hold :hold-ms="PRESET_HOLD_MS" @hold="nextPreset()"
+        >▶</HardwareButton
+      >
+    </div>
     <div class="track-grid">
       <HardwareButton
         v-for="(track, index) in state.tracks"
@@ -64,5 +86,27 @@ function isBacklit(track: Track): boolean {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 12px;
+}
+
+.preset {
+  display: grid;
+  /* The same columns as the track buttons below: the arrows are as wide as T01 to T08 */
+  grid-template-columns: repeat(4, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.preset .preset__arrow {
+  font-size: 18px;
+}
+
+.preset__name {
+  grid-column: span 2;
+  min-width: 0;
+  padding: 10px 12px;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

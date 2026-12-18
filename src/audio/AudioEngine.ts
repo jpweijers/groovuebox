@@ -53,6 +53,10 @@ class AudioEngine {
 
   private readonly loads = new Map<string, Promise<void>>()
   private readonly samples = new Map<string, AudioBuffer>()
+  /** Samples that could not be loaded. Their tracks stay silent until the next `start`. */
+  private readonly failedSamples = new Set<string>()
+  /** Channels need the crusher, which can only be loaded after a click. */
+  private crusherLoaded = false
   private readonly channels = new Map<string, TrackChannel>()
   private readonly chokeVoices = new Map<ChokeGroup, Voice>()
   private readonly appliedCompression: Partial<Compression> = {}
@@ -73,6 +77,7 @@ class AudioEngine {
     const { context } = this.getOutput()
 
     if (context.state === 'suspended') await context.resume()
+    this.failedSamples.clear()
     await this.load(context)
 
     if (attempt !== this.startAttempt) return false
@@ -105,10 +110,8 @@ class AudioEngine {
   playSample(hit: ScheduledHit): void {
     const { trackId, time, chokeGroup } = hit
     const channel = this.channels.get(trackId)
-
-    if (!channel) {
-      throw new Error(`Track "${trackId}" is not ready to play`)
-    }
+    // Its sample is still loading or could not be loaded
+    if (!channel) return
 
     const choked = this.chokeVoices.get(chokeGroup)
     // A channel already releases its own previous voice
@@ -205,13 +208,23 @@ class AudioEngine {
 
     for (const track of tracks) {
       let channel = this.channels.get(track.id)
+      const sample = this.samples.get(track.sampleUrl)
+
+      if (!sample) this.loadInBackground(track.sampleUrl)
 
       if (!channel) {
-        const sample = this.samples.get(track.sampleUrl)
         if (!sample) continue
 
         channel = new TrackChannel(context, sample, reverbImpulse, master)
         this.channels.set(track.id, channel)
+      } else if (sample) {
+        // Until the new sample is there, the track keeps playing its old one
+        channel.sample = sample
+      } else if (this.failedSamples.has(track.sampleUrl)) {
+        // Silent, like a track without a sample. A new channel gets all settings back from the track
+        channel.remove()
+        this.channels.delete(track.id)
+        continue
       }
 
       channel.update(track, tempo, isAudible(track, soloedTrackIds))
@@ -221,9 +234,30 @@ class AudioEngine {
   private async load(context: AudioContext): Promise<void> {
     // Channels are created as soon as their sample is there, and they need the crusher
     await this.loadOnce(bitcrusherUrl, () => context.audioWorklet.addModule(bitcrusherUrl))
+    this.crusherLoaded = true
 
     const urls = (this.state?.tracks ?? []).map((track) => track.sampleUrl).filter(Boolean)
-    await Promise.all(urls.map((url) => this.loadSample(url)))
+    // A sample that can't be loaded only silences its own track
+    await Promise.all(
+      urls.map((url) => this.loadSample(url).catch(() => this.failedSamples.add(url))),
+    )
+  }
+
+  /** Loads a sample that a track switched to while playing, and gives it to the track once it is there. */
+  private loadInBackground(url: string): void {
+    if (!url || this.failedSamples.has(url) || this.loads.has(url)) return
+
+    const updateTracks = () => {
+      // Before that, `start` brings the tracks up to date when it is ready
+      if (this.output && this.state && this.crusherLoaded) {
+        this.updateChannels(this.output, this.state)
+      }
+    }
+
+    this.loadSample(url).then(updateTracks, () => {
+      this.failedSamples.add(url)
+      updateTracks()
+    })
   }
 
   private loadOnce(url: string, load: () => Promise<void>): Promise<void> {

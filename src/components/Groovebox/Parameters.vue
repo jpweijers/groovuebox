@@ -8,6 +8,7 @@ import { useWaveform } from '@/composables/useWaveform.ts'
 import { computed, ref } from 'vue'
 import HardwareEncoder from '@/components/Hardware/HardwareEncoder.vue'
 import HardwareButton from '@/components/Hardware/HardwareButton.vue'
+import { trackTypeLabel } from '@/domain/track-types.ts'
 import {
   COMPRESSION_PARAMETERS,
   TRACK_PARAMETERS,
@@ -104,7 +105,13 @@ const trackNumber = computed(() =>
   page.value.global ? 'G' : Number(state.value.selectedTrack + 1).toString(),
 )
 
-const trackName = computed(() => (page.value.global ? 'Global' : selectedTrack.value.name))
+/** The sample's file name, pack-style, or the track's type when it has no sample. */
+const trackName = computed(() => {
+  if (page.value.global) return 'Global'
+
+  const { sampleUrl, type } = selectedTrack.value
+  return sampleUrl.split('/').pop() || trackTypeLabel(type)
+})
 
 const { bars: wave, lit } = useWaveform(
   () => (page.value.global ? null : selectedTrack.value),

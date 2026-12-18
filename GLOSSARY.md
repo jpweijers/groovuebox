@@ -4,4 +4,6 @@
 
 **Channel**: the effects chain a track plays through, from crusher to mute. Defined in `src/audio/TrackChannel.ts`. Every track with a sample has its own channel, and all channels come together in the compressor.
 
-**Preset**: a complete groove built into the code: tempo, steps per track and optional sound parameters, matched to tracks by name. The first preset in `PRESETS` is the starting groove that Reset goes back to. Defined in `src/domain/presets.ts`.
+**Preset**: a complete groove built into the code: tempo, steps per track and optional sound parameters, matched to tracks by track type. The first preset in `PRESETS` is the starting groove. Reset goes back to the current preset, which the state keeps by name. Defined in `src/domain/presets.ts`.
+
+**Track type**: what a track is for: kick, snare, closed hat, open hat, perc, bass, chord or FX. Every track has one, and every genre uses the same 8 types in the same order, so T01 is always the kick. The type sets the track's label and choke group. Defined in `src/domain/track-types.ts`.

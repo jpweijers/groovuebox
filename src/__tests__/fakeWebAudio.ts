@@ -53,9 +53,14 @@ export class FakeDelay extends FakeNode {
 
 export class FakeSource extends FakeNode {
   readonly playbackRate = new FakeParam(1)
+  private played: unknown = null
   /** Like a browser: playing a buffer empties the arrays its `getChannelData` gave out before. */
   set buffer(buffer: { acquire?: () => void } | null) {
     buffer?.acquire?.()
+    this.played = buffer
+  }
+  get buffer(): unknown {
+    return this.played
   }
   startedAt: number | null = null
   stoppedAt: number | null = null

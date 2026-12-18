@@ -69,7 +69,8 @@ export class TrackChannel {
 
   constructor(
     private readonly context: AudioContext,
-    private readonly sample: AudioBuffer,
+    /** What the next hit plays. Changing it leaves the effects and a sounding hit alone. */
+    public sample: AudioBuffer,
     reverbImpulse: AudioBuffer,
     output: AudioNode,
   ) {

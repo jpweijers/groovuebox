@@ -1,7 +1,7 @@
 ---
 id: 22
 title: Genre presets with per-track sample types
-status: spec'd
+status: done
 created: 2026-12-18
 updated: 2026-12-18
 ---

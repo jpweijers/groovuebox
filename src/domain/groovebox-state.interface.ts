@@ -2,6 +2,8 @@ import type { Compression } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
 
 export interface PersistedState {
+  /** The name of the current preset. */
+  preset: string
   tempo: number
   selectedTrack: number
   tracks: Track[]
