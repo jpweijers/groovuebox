@@ -1,7 +1,7 @@
 ---
 id: 19
 title: "Kiosk basics for a party: fullscreen, screen stays on, no zooming"
-status: open
+status: spec'd
 created: 2026-12-18
 updated: 2026-12-18
 ---
