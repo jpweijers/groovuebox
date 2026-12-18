@@ -1,7 +1,7 @@
 ---
 id: 18
 title: Fit the groovebox on a landscape screen, from iPhone 13 to tablet
-status: open
+status: spec'd
 created: 2026-12-18
 updated: 2026-12-18
 ---
