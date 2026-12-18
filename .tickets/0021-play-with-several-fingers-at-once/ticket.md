@@ -1,7 +1,7 @@
 ---
 id: 21
 title: Play with several fingers at once
-status: open
+status: spec'd
 created: 2026-12-18
 updated: 2026-12-18
 ---
