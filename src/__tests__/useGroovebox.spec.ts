@@ -347,19 +347,30 @@ describe('Reset to the starting groove', () => {
 })
 
 describe('switching presets', () => {
-  it('goes from Boom Bap through House, Techno and Trap, and wraps around both ways', async () => {
+  it('goes from Boom Bap through House, Techno, Trap, Jazz, Blues, Neo Soul, Dancehall, Afro House and Drum & Bass, and wraps around both ways', async () => {
     groovebox = await openWith(savedGroovebox())
     const names: string[] = []
 
-    for (let switches = 0; switches < 4; switches++) {
+    for (let switches = 0; switches < 10; switches++) {
       groovebox.nextPreset()
       names.push(groovebox.state.value.preset)
     }
-    expect(names).toEqual(['House', 'Techno', 'Trap', 'Boom Bap'])
+    expect(names).toEqual([
+      'House',
+      'Techno',
+      'Trap',
+      'Jazz',
+      'Blues',
+      'Neo Soul',
+      'Dancehall',
+      'Afro House',
+      'Drum & Bass',
+      'Boom Bap',
+    ])
 
     groovebox.previousPreset()
-    expect(groovebox.state.value.preset).toBe('Trap')
-    expect(groovebox.state.value.tempo).toBe(140)
+    expect(groovebox.state.value.preset).toBe('Drum & Bass')
+    expect(groovebox.state.value.tempo).toBe(174)
     groovebox.nextPreset()
     expect(groovebox.state.value.preset).toBe('Boom Bap')
     expect(groovebox.state.value.tempo).toBe(90)

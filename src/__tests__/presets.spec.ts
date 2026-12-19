@@ -32,16 +32,22 @@ describe('PRESETS', () => {
     expect(PRESETS[0]?.tempo).toBe(90)
   })
 
-  it('has Boom Bap, House, Techno and Trap, in that order, with their tempos', () => {
+  it('has Boom Bap, House, Techno, Trap, Jazz, Blues, Neo Soul, Dancehall, Afro House and Drum & Bass, in that order, with their tempos', () => {
     expect(PRESETS.map(({ name, tempo }) => [name, tempo])).toEqual([
       ['Boom Bap', 90],
       ['House', 124],
       ['Techno', 130],
       ['Trap', 140],
+      ['Jazz', 83],
+      ['Blues', 96],
+      ['Neo Soul', 80],
+      ['Dancehall', 96],
+      ['Afro House', 122],
+      ['Drum & Bass', 174],
     ])
   })
 
-  it('gives every type a pattern and a sample file in House, Techno and Trap', () => {
+  it('gives every type a pattern and a sample file in every preset after Boom Bap', () => {
     for (const preset of PRESETS.slice(1)) {
       for (const { type } of TRACK_TYPES) {
         const track = preset.tracks[type]
@@ -59,7 +65,17 @@ describe('PRESETS', () => {
     expect(new Set(PRESETS.map((preset) => preset.name)).size).toBe(PRESETS.length)
     expect(new Set(PRESETS.map((preset) => preset.folder)).size).toBe(PRESETS.length)
     expect(new Set(files).size).toBe(files.length)
-    expect(PRESETS.slice(1).map((preset) => preset.folder)).toEqual(['house', 'techno', 'trap'])
+    expect(PRESETS.slice(1).map((preset) => preset.folder)).toEqual([
+      'house',
+      'techno',
+      'trap',
+      'jazz',
+      'blues',
+      'neo-soul',
+      'dancehall',
+      'afro-house',
+      'drum-and-bass',
+    ])
   })
 
   it('only names track types that exist in a new groovebox', () => {
