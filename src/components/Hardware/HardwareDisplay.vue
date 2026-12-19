@@ -54,10 +54,11 @@ function formatTrackNumber(track: string) {
   <HardwareLCD>
     <div class="display">
       <div class="display__top">
-        <span
-          ><b>{{ formatTrackNumber(track) }}</b> {{ trackName }}</span
+        <span class="display__track"
+          ><b>{{ formatTrackNumber(track) }}</b
+          ><span class="display__name">{{ trackName }}</span></span
         >
-        <span>{{ Number(bpm).toFixed(1) }} BPM</span>
+        <span class="display__bpm">{{ Number(bpm).toFixed(1) }} BPM</span>
       </div>
 
       <div class="wave">
@@ -120,8 +121,29 @@ function formatTrackNumber(track: string) {
   font-weight: 700;
 }
 
+/* One line, always: a wrap makes the device taller, and the whole UI jumps as it scales to fit */
+.display__track {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.display__name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.display__bpm {
+  flex: none;
+  white-space: nowrap;
+}
+
 .display__top b {
-  margin-right: 10px;
+  flex: none;
+  /* Negative margins keep the line as high as the text */
+  margin: -3px 10px -3px 0;
   padding: 2px 5px;
   border: 1px solid currentColor;
 }

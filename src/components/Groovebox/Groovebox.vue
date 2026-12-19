@@ -22,7 +22,8 @@ import Sequencer from '@/components/Groovebox/Sequencer.vue'
 <style scoped>
 .upper {
   display: grid;
-  grid-template-columns: 0.85fr 1.8fr 0.8fr;
+  /* minmax(0, …): content never widens a column */
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.8fr) minmax(0, 0.8fr);
   gap: 30px;
   margin-top: 28px;
 }

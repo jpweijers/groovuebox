@@ -182,6 +182,7 @@ const mix = computed(() => (page.value.global ? toMixPicture(columns.value) : un
 <style scoped>
 .parameters {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
 
