@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ChokeGroup } from '@/domain/choke-groups.enum.ts'
 import { createGroovebox } from '@/domain/create.ts'
 import { makeupGainDb, toDb, toLinear } from '@/audio/compression.ts'
 import {
   FakeAudioContext,
+  FakeGain,
   FakeOfflineAudioContext,
   installFakeWebAudio,
   isHeard,
@@ -316,5 +318,69 @@ describe('measuring the mix', () => {
     expect(mix.after).toHaveLength(after.fftSize)
     expect(mix.before.every((sample) => sample === 0.5)).toBe(true)
     expect(mix.after.every((sample) => sample === 0.25)).toBe(true)
+  })
+})
+
+describe('releasing a decaying hit', () => {
+  /** Starts the engine with the starting groove, and gives a way to play a track's hit directly. */
+  async function openPlaying() {
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const state = createGroovebox()
+    audioEngine.update({ ...state, soloedTrackIds: [] })
+    await audioEngine.start()
+    const hit = (trackId: string, chokeGroup: ChokeGroup, time: number) =>
+      audioEngine.playSample({ trackId, chokeGroup, time, velocity: 1, pitch: 0, decay: 200 })
+    return { state, hit }
+  }
+
+  /** The nodes one hit plays through: source, envelope gain and release gain. */
+  function voiceAt(index: number) {
+    const source = FakeAudioContext.current.sources[index]!
+    const envelope = source.outputs[0] as FakeGain
+    const release = envelope.outputs[0] as FakeGain
+    return { source, envelope, release }
+  }
+
+  it('fades the previous hit on the same track without touching its decay', async () => {
+    const { state, hit } = await openPlaying()
+    const kick = state.tracks[0]!
+
+    hit(kick.id, ChokeGroup.None, 1)
+    hit(kick.id, ChokeGroup.None, 1.125)
+
+    const { source, envelope, release } = voiceAt(0)
+    expect(envelope.gain.events).toContainEqual({
+      method: 'exponentialRampToValueAtTime',
+      value: 0.0001,
+      time: 1.2,
+    })
+    expect(release.gain.events).toEqual([
+      { method: 'setValueAtTime', value: 1, time: expect.closeTo(1.12) },
+      { method: 'linearRampToValueAtTime', value: 0, time: 1.125 },
+    ])
+    expect(source.stoppedAt).toBe(1.125)
+  })
+
+  it('fades the open hat when a closed hat in its choke group cuts it off, without touching its decay', async () => {
+    const { state, hit } = await openPlaying()
+    const openHat = state.tracks.find((track) => track.type === 'openHat')!
+    const closedHat = state.tracks.find((track) => track.type === 'closedHat')!
+    expect(openHat.chokeGroup).toBe(closedHat.chokeGroup)
+
+    hit(openHat.id, openHat.chokeGroup, 1)
+    hit(closedHat.id, closedHat.chokeGroup, 1.125)
+
+    const { source, envelope, release } = voiceAt(0)
+    expect(envelope.gain.events).toContainEqual({
+      method: 'exponentialRampToValueAtTime',
+      value: 0.0001,
+      time: 1.2,
+    })
+    expect(release.gain.events).toEqual([
+      { method: 'setValueAtTime', value: 1, time: expect.closeTo(1.12) },
+      { method: 'linearRampToValueAtTime', value: 0, time: 1.125 },
+    ])
+    expect(source.stoppedAt).toBe(1.125)
   })
 })

@@ -1,7 +1,7 @@
 ---
 id: 23
 title: Decayed sounds click when played shortly after each other
-status: spec'd
+status: done
 created: 2026-12-19
 updated: 2026-12-19
 ---

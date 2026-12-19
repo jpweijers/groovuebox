@@ -1,21 +1,32 @@
 import { vi } from 'vitest'
 
 /** Minimal Web Audio stand-in: jsdom has none. Records the last value each parameter was sent to. */
+export type FakeParamEvent = { method: string; value: number; time: number }
+
 export class FakeParam {
+  /** What is scheduled, in call order. */
+  events: FakeParamEvent[] = []
   constructor(public value = 0) {}
-  setValueAtTime(value: number) {
+  private record(method: string, value: number, time: number) {
+    this.events.push({ method, value, time })
     this.value = value
   }
-  setTargetAtTime(value: number) {
-    this.value = value
+  setValueAtTime(value: number, time = 0) {
+    this.record('setValueAtTime', value, time)
   }
-  linearRampToValueAtTime(value: number) {
-    this.value = value
+  setTargetAtTime(value: number, time = 0, _timeConstant?: number) {
+    this.record('setTargetAtTime', value, time)
   }
-  exponentialRampToValueAtTime(value: number) {
-    this.value = value
+  linearRampToValueAtTime(value: number, time = 0) {
+    this.record('linearRampToValueAtTime', value, time)
   }
-  cancelScheduledValues() {}
+  exponentialRampToValueAtTime(value: number, time = 0) {
+    this.record('exponentialRampToValueAtTime', value, time)
+  }
+  /** Like a browser: drops the events from `time` on. `.value` stays as it was. */
+  cancelScheduledValues(time: number) {
+    this.events = this.events.filter((event) => event.time < time)
+  }
 }
 
 export class FakeNode {

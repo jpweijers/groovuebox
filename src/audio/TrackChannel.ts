@@ -29,17 +29,19 @@ export class Voice {
   constructor(
     private readonly context: AudioContext,
     private readonly source: AudioBufferSourceNode,
-    private readonly gain: GainNode,
+    /** Fades the hit out when it's cut off, on top of its envelope, which it leaves alone. */
+    private readonly releaseGain: GainNode,
   ) {}
 
-  /** Fades out just in time to be silent at `stopTime`. */
+  /**
+   * Fades out just in time to be silent at `stopTime`. Cancelling the envelope's decay ramp instead
+   * would make the browser hold the hit's full velocity, which clicks.
+   */
   release(stopTime: number): void {
     const releaseStart = Math.max(this.context.currentTime, stopTime - RELEASE_SECONDS)
-    const gain = this.gain.gain
-    const currentValue = gain.value
+    const gain = this.releaseGain.gain
 
-    gain.cancelScheduledValues(releaseStart)
-    gain.setValueAtTime(currentValue, releaseStart)
+    gain.setValueAtTime(1, releaseStart)
     gain.linearRampToValueAtTime(0, stopTime)
 
     this.source.stop(stopTime)
@@ -155,8 +157,11 @@ export class TrackChannel {
     gain.gain.setValueAtTime(0, time)
     gain.gain.linearRampToValueAtTime(safeVelocity, time + ATTACK_SECONDS)
 
+    const releaseGain = this.context.createGain()
+
     source.connect(gain)
-    gain.connect(this.bitcrusher)
+    gain.connect(releaseGain)
+    releaseGain.connect(this.bitcrusher)
     source.start(time)
 
     if (decay < TRACK_PARAMETERS.decay.max) {
@@ -166,7 +171,7 @@ export class TrackChannel {
       source.stop(decayEnd)
     }
 
-    this.voice = new Voice(this.context, source, gain)
+    this.voice = new Voice(this.context, source, releaseGain)
     return this.voice
   }
 
