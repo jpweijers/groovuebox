@@ -10,15 +10,15 @@ vi.mock('@vueuse/core', async (importOriginal) => ({
 }))
 
 describe('useKiosk', () => {
-  const isActive = ref(false)
+  const sentinel = ref<{ released: boolean } | null>(null)
   const request = vi.fn()
   let wrapper: VueWrapper | undefined
 
   beforeEach(() => {
-    isActive.value = false
+    sentinel.value = null
     request.mockReset().mockResolvedValue(undefined)
     vi.mocked(useWakeLock).mockReturnValue({
-      isActive,
+      sentinel,
       request,
     } as unknown as ReturnType<typeof useWakeLock>)
   })
@@ -54,7 +54,7 @@ describe('useKiosk', () => {
     expect(request).toHaveBeenCalledWith('screen')
   })
 
-  it('requests the wake lock again on a pointerdown while it is not active', async () => {
+  it('requests the wake lock again on a pointerdown while it is missing', async () => {
     await mountKiosk()
     request.mockClear()
 
@@ -64,14 +64,28 @@ describe('useKiosk', () => {
     expect(request).toHaveBeenCalledWith('screen')
   })
 
-  it('does not request the wake lock on a pointerdown while it is active', async () => {
+  it('does not request the wake lock on a pointerdown while it is held', async () => {
     await mountKiosk()
-    isActive.value = true
+    sentinel.value = { released: false }
     request.mockClear()
 
     dispatch('pointerdown')
 
     expect(request).not.toHaveBeenCalled()
+  })
+
+  it('requests the wake lock again on every pointerdown after the system released it', async () => {
+    await mountKiosk()
+    sentinel.value = { released: false }
+    dispatch('pointerdown')
+    sentinel.value = { released: true }
+    request.mockClear()
+
+    dispatch('pointerdown')
+    dispatch('pointerdown')
+
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenCalledWith('screen')
   })
 
   it('still mounts when the wake lock request fails', async () => {
