@@ -65,6 +65,20 @@ pnpm check
 
 Fix formatting with `pnpm format`.
 
+## Deploy
+
+GrooVueBox is hosted on Cloudflare as a Worker with static assets only (no Worker script). Workers Builds, Cloudflare's Git integration, builds and deploys it from this GitHub repository. Every push to `main` deploys to the production `*.workers.dev` URL; other branches get a preview version. `wrangler.jsonc` names the Worker and serves the files in `dist`. The Worker's build settings are:
+
+- **Build command:** `pnpm build`
+- **Deploy command:** `pnpm exec wrangler deploy`
+- **Non-production branch deploy command:** `pnpm exec wrangler versions upload`
+- **Production branch:** `main`
+- **Node version:** taken from `.node-version` (pnpm's version comes from `packageManager` in `package.json`)
+
+`public/_headers` sets the caching: `/sw.js`, `/manifest.webmanifest` and the HTML are never cached, so an installed app picks up a new deploy when it resumes. `/assets/*` and `/samples/*` are cached as immutable for a year.
+
+**Never change a sample in place.** Because `/samples/*` is immutable, browsers keep serving the old file. A changed sample gets a new filename.
+
 ## Party mode
 
 At a party the tablet sits on a table and anybody can grab it. To keep the browser out of the way:

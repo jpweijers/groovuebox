@@ -1,7 +1,7 @@
 ---
 id: 26
 title: Deploy the app to Cloudflare Pages
-status: spec'd
+status: building
 created: 2026-12-19
 updated: 2026-12-19
 ---
