@@ -322,8 +322,10 @@ describe('Parameters', () => {
       const { useGroovebox } = await import('@/composables/useGroovebox.ts')
       const groovebox = useGroovebox()
       await flushPromises()
-      // The page asked for its first frame with real timers: let it pass before faking them
-      await new Promise(requestAnimationFrame)
+      // The page asked for its first frame with real timers: let it pass before faking them.
+      // Frames are limited to 30 a second and the first one only sets the time to count from, so
+      // it takes a few: the one that measures nothing is the one that pauses the frames.
+      await new Promise((resolve) => setTimeout(resolve, 100))
       vi.useFakeTimers()
 
       /** The y of every point of a shape, from 0 at the top to 100 at the bottom. */
@@ -344,7 +346,9 @@ describe('Parameters', () => {
           analyser.level = makeup.outputs.includes(analyser) ? after : before
         }
         context.currentTime += 0.5
-        vi.advanceTimersByTime(50)
+        // After a resume the first frame only sets the time to count from: with the limit of
+        // 30 frames a second, a measuring frame follows after about 50 ms
+        vi.advanceTimersByTime(100)
         await nextTick()
       }
 
@@ -407,6 +411,15 @@ describe('Parameters', () => {
       expect(Math.min(...heights('.before'))).toBe(0)
       expect(Math.max(...heights('.before'))).toBe(100)
       expect(Math.max(...heights('.reduction'))).toBe(100)
+    })
+
+    it('draws the halo along the same points as the reduction line', async () => {
+      const { wrapper, play } = await openMix()
+      await play(0.8, 0.4)
+
+      const points = (shape: string) => wrapper.find(`.wave ${shape}`).attributes('points')
+      expect(points('.halo')).toBeTruthy()
+      expect(points('.halo')).toBe(points('.reduction'))
     })
   })
 

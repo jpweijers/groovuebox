@@ -69,17 +69,41 @@ export function isSilent({ columns }: MixWave): boolean {
 const DEEPEST_REDUCTION_DB = -24
 
 /**
- * The wave as a picture of always `COLUMN_COUNT` columns, with everything from 0 to 1.
- * Time that is not there yet is silent, on the left. What doesn't fit is cut off.
+ * The three shapes of the mix picture as SVG points, for an SVG of 100 by 100 where y runs down:
+ * the waves before and after the compressor around the middle (along the top and back along the
+ * bottom), and the reduction line from the top. The `COLUMN_COUNT` columns run from x 0 to 100.
+ * Levels are clipped at 1 and the reduction at `DEEPEST_REDUCTION_DB`. Time that is not there
+ * yet is silent, on the left. What doesn't fit is cut off.
  */
-export function toMixPicture(columns: MixWave['columns']) {
-  const missing = Array.from({ length: COLUMN_COUNT - columns.length }, () => SILENT_COLUMN)
+export function toMixPoints(columns: MixWave['columns']) {
+  const missing = Math.max(0, COLUMN_COUNT - columns.length)
+  const skipped = Math.max(0, columns.length - COLUMN_COUNT)
 
-  return [...missing, ...columns].map(({ before, after, reductionDb }) => ({
-    before: Math.min(1, before),
-    after: Math.min(1, after),
-    reduction: Math.min(1, Math.abs(reductionDb / DEEPEST_REDUCTION_DB)),
-  }))
+  const beforeTop: string[] = []
+  const beforeBottom: string[] = []
+  const afterTop: string[] = []
+  const afterBottom: string[] = []
+  const reduction: string[] = []
+
+  for (let index = 0; index < COLUMN_COUNT; index++) {
+    const { before, after, reductionDb } =
+      index < missing ? SILENT_COLUMN : columns[skipped + index - missing]!
+    const x = (index / (COLUMN_COUNT - 1)) * 100
+    const beforeHeight = Math.min(1, before) * 50
+    const afterHeight = Math.min(1, after) * 50
+
+    beforeTop.push(`${x},${50 - beforeHeight}`)
+    beforeBottom.push(`${x},${50 + beforeHeight}`)
+    afterTop.push(`${x},${50 - afterHeight}`)
+    afterBottom.push(`${x},${50 + afterHeight}`)
+    reduction.push(`${x},${Math.min(1, Math.abs(reductionDb / DEEPEST_REDUCTION_DB)) * 100}`)
+  }
+
+  return {
+    before: [...beforeTop, ...beforeBottom.reverse()].join(' '),
+    after: [...afterTop, ...afterBottom.reverse()].join(' '),
+    reduction: reduction.join(' '),
+  }
 }
 
 function toColumn(before: number, after: number, makeupDb: number): MixColumn {

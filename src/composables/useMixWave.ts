@@ -27,7 +27,8 @@ export function useMixWave(
       // Without a mix nothing has played yet, so nothing can ring out either
       if (!toValue(isPlaying) && (!mix || isSilent(wave.value))) frames.pause()
     },
-    { immediate: false },
+    // 30 is enough to look smooth. Nothing is lost: `readMix` holds ~170 ms and `addMix` fills gaps
+    { immediate: false, fpsLimit: 30 },
   )
 
   watch(

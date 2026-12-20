@@ -58,7 +58,7 @@ async function openWave({ active = true, isPlaying = false, started = true } = {
     return readMix.mock.calls.length > 0
   }
 
-  return { audioEngine, inputs, columns, play, run, isRunning }
+  return { audioEngine, inputs, columns, readMix, play, run, isRunning }
 }
 
 describe('useMixWave', () => {
@@ -71,6 +71,27 @@ describe('useMixWave', () => {
 
     expect(columns.value.length).toBeGreaterThan(40)
     expect(columns.value.length).toBeLessThanOrEqual(50)
+    expect(columns.value.every(({ before, after }) => before === 0.5 && after === 0.5)).toBe(true)
+  })
+
+  it('updates at most 30 times a second, and still fills', async () => {
+    const { columns, readMix, play, run } = await openWave({ isPlaying: true })
+    play(0.5)
+    await run(100)
+    readMix.mockClear()
+    const before = columns.value.length
+
+    // 1 second of 16 ms frames
+    for (let frame = 0; frame < 62; frame++) {
+      FakeAudioContext.current.currentTime += 0.016
+      vi.advanceTimersByTime(16)
+    }
+    await nextTick()
+
+    expect(readMix.mock.calls.length).toBeGreaterThan(0)
+    expect(readMix.mock.calls.length).toBeLessThanOrEqual(30)
+    // About 100 columns a second
+    expect(columns.value.length - before).toBeGreaterThan(90)
     expect(columns.value.every(({ before, after }) => before === 0.5 && after === 0.5)).toBe(true)
   })
 

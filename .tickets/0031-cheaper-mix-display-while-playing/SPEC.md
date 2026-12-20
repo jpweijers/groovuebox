@@ -15,7 +15,10 @@ times a second, with before and after numbers from the tablet in the ticket's fo
   0.52)` and `will-change: transform`, so it gets its own compositor layer. The `filter` on
   `.device` goes away. It must look the same: checked with a screenshot on the tablet before and after.
 - **Keep SVG**, no canvas. The existing mix-wave tests in `Parameters.spec.ts`, which read the
-  `points` of `.before`, `.after` and `.reduction`, keep passing unchanged.
+  `points` of `.before`, `.after` and `.reduction`, keep passing with their assertions unchanged.
+  Only `openMix()`'s setup and its `play()` helper's timing may change in step 5: with `fpsLimit`
+  the frames no longer run under its mix of real and fake timers. The change makes the frames run
+  as before; it doesn't change the levels the tests play or what they check.
 - **`toMixPoints(columns)` in `src/audio/mix-wave.ts`** replaces `toMixPicture`: one loop over the
   columns builds three strings `{ before, after, reduction }` in today's format (`x,y` pairs
   separated by spaces, SVG of 100 by 100, y runs down, waves around the middle, reduction from the
@@ -51,9 +54,9 @@ times a second, with before and after numbers from the tablet in the ticket's fo
 
 ## Steps
 
-- [ ] **1.** Write `MEASUREMENTS.md` in the ticket's folder: the console snippet, how to run it on the tablet, and the measurements already taken (baseline global page; shadow off on the global page; track page with and without shadow). (check: the file holds the snippet and all four sets of 3 runs)
-- [ ] **2.** Replace the `drop-shadow` filter on `.device` with a separate shadow layer behind the device, as decided. (check: `pnpm check` passes; a screenshot on the tablet looks the same as before; the snippet on the global page, recorded in `MEASUREMENTS.md`, is close to the "shadow off" runs, ~34 fps)
-- [ ] **3.** Add `toMixPoints(columns)` to `mix-wave.ts`, not yet used, with tests in `mix-wave.spec.ts`: empty columns give a flat wave in the middle and a reduction line at the top; fewer than 200 columns are padded with silence on the left; x runs from 0 to 100 over 200 points; levels above 1 and reduction below -24 dB are clipped. (check: `pnpm test:unit --run mix-wave` passes)
-- [ ] **4.** Use it: `Parameters.vue` computes `toMixPoints` instead of `toMixPicture`, `HardwareDisplay` takes the three strings and the halo and the reduction line bind the same one; remove `toMixPicture`, `toWavePoints`, `toReductionPoints` and `toMixX`. (check: the mix-wave tests in `Parameters.spec.ts` pass unchanged, plus a new test that `.halo` and `.reduction` have the same `points`; `pnpm check` passes)
-- [ ] **5.** Limit `useMixWave` to 30 updates a second with `fpsLimit: 30`. (check: a new test in `useMixWave.spec.ts`: over 1 s of 16 ms frames while playing, `readMix` is called at most 30 times and the wave still fills; the existing tests pass)
-- [ ] **6.** Measure the final build on the tablet on the global page and add the numbers to `MEASUREMENTS.md`, with the change from the baseline. (check: the numbers are there; `pnpm check` passes)
+- [x] **1.** Write `MEASUREMENTS.md` in the ticket's folder: the console snippet, how to run it on the tablet, and the measurements already taken (baseline global page; shadow off on the global page; track page with and without shadow). (check: the file holds the snippet and all four sets of 3 runs)
+- [x] **2.** Replace the `drop-shadow` filter on `.device` with a separate shadow layer behind the device, as decided. (check: `pnpm check` passes; a screenshot on the tablet looks the same as before; the snippet on the global page, recorded in `MEASUREMENTS.md`, is close to the "shadow off" runs, ~34 fps)
+- [x] **3.** Add `toMixPoints(columns)` to `mix-wave.ts`, not yet used, with tests in `mix-wave.spec.ts`: empty columns give a flat wave in the middle and a reduction line at the top; fewer than 200 columns are padded with silence on the left; x runs from 0 to 100 over 200 points; levels above 1 and reduction below -24 dB are clipped. (check: `pnpm test:unit --run mix-wave` passes)
+- [x] **4.** Use it: `Parameters.vue` computes `toMixPoints` instead of `toMixPicture`, `HardwareDisplay` takes the three strings and the halo and the reduction line bind the same one; remove `toMixPicture`, `toWavePoints`, `toReductionPoints` and `toMixX`. (check: the mix-wave tests in `Parameters.spec.ts` pass unchanged, plus a new test that `.halo` and `.reduction` have the same `points`; `pnpm check` passes)
+- [x] **5.** Limit `useMixWave` to 30 updates a second with `fpsLimit: 30`. (check: a new test in `useMixWave.spec.ts`: over 1 s of 16 ms frames while playing, `readMix` is called at most 30 times and the wave still fills; the existing tests pass)
+- [x] **6.** Measure the final build on the tablet on the global page and add the numbers to `MEASUREMENTS.md`, with the change from the baseline. (check: the numbers are there; `pnpm check` passes)

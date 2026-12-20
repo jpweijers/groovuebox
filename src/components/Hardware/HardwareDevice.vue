@@ -67,7 +67,18 @@ const version = __APP_VERSION__
   position: relative;
   width: 1180px;
   transform-origin: top left;
-  filter: drop-shadow(0 34px 28px rgb(0 0 0 / 0.52));
+}
+
+/* The shadow on a layer of its own: repaints inside the device don't redraw it */
+.device::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: var(--radius-shell);
+  box-shadow: 0 34px 28px rgb(0 0 0 / 0.52);
+  will-change: transform;
 }
 
 .top-shell {

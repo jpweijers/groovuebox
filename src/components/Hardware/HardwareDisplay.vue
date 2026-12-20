@@ -1,12 +1,6 @@
 <script setup lang="ts">
 import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
 
-interface MixColumn {
-  before: number
-  after: number
-  reduction: number
-}
-
 defineProps<{
   track: string
   trackName: string
@@ -15,8 +9,11 @@ defineProps<{
   lit: number
   /** Points from 0 to 1 on both axes, from the bottom left. Drawn as a square instead of the bars. */
   curve?: { x: number; y: number }[]
-  /** Columns from old to new, all from 0 to 1. Drawn as a wave with a line that hangs from the top. */
-  mix?: MixColumn[]
+  /**
+   * SVG points (100 by 100, y runs down) of the waves before and after the compressor and of the
+   * reduction line that hangs from the top. Drawn instead of the bars.
+   */
+  mix?: { before: string; after: string; reduction: string }
   bpm: number
   params: { name: string; value: number | string }[]
 }>()
@@ -24,24 +21,6 @@ defineProps<{
 /** The points for an SVG of 100 by 100, where y runs down. */
 function toSvgPoints(curve: { x: number; y: number }[]) {
   return curve.map(({ x, y }) => `${x * 100},${(1 - y) * 100}`).join(' ')
-}
-
-/** The outline of a wave around the middle: along the top, and back along the bottom. */
-function toWavePoints(heights: number[]) {
-  const top = heights.map((height, index) => `${toMixX(index, heights)},${50 - height * 50}`)
-  const bottom = heights.map((height, index) => `${toMixX(index, heights)},${50 + height * 50}`)
-  return [...top, ...bottom.reverse()].join(' ')
-}
-
-function toReductionPoints(reductions: number[]) {
-  return reductions
-    .map((reduction, index) => `${toMixX(index, reductions)},${reduction * 100}`)
-    .join(' ')
-}
-
-/** Spreads the columns over the full width of an SVG of 100 wide. */
-function toMixX(index: number, { length }: number[]) {
-  return (index / (length - 1)) * 100
 }
 
 function formatTrackNumber(track: string) {
@@ -79,13 +58,13 @@ function formatTrackNumber(track: string) {
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          <polygon class="before" :points="toWavePoints(mix.map(({ before }) => before))" />
-          <polygon class="after" :points="toWavePoints(mix.map(({ after }) => after))" />
+          <polygon class="before" :points="mix.before" />
+          <polygon class="after" :points="mix.after" />
           <polyline
             v-for="line in ['halo', 'reduction']"
             :key="line"
             :class="line"
-            :points="toReductionPoints(mix.map(({ reduction }) => reduction))"
+            :points="mix.reduction"
           />
         </svg>
         <template v-if="!curve && !mix">

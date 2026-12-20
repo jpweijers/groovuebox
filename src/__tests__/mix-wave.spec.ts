@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { COLUMN_COUNT, EMPTY_MIX_WAVE, addMix, type MixWave } from '@/audio/mix-wave.ts'
+import {
+  COLUMN_COUNT,
+  EMPTY_MIX_WAVE,
+  addMix,
+  toMixPoints,
+  type MixColumn,
+  type MixWave,
+} from '@/audio/mix-wave.ts'
 
 const SAMPLE_RATE = 48_000
 const COLUMN_SAMPLES = 480
@@ -103,5 +110,87 @@ describe('the columns', () => {
 
     expect(columns).toHaveLength(200)
     expect(columns.filter(({ before }) => before > 0)).toHaveLength(10)
+  })
+})
+
+/** The `x,y` pairs of a points string. */
+function pairs(points: string) {
+  return points.split(' ').map((pair) => pair.split(',').map(Number) as [number, number])
+}
+
+const column = (before: number, after: number, reductionDb: number): MixColumn => ({
+  before,
+  after,
+  reductionDb,
+})
+
+describe('the points of the mix picture', () => {
+  it('are a flat wave in the middle and a reduction line at the top without columns', () => {
+    const { before, after, reduction } = toMixPoints([])
+
+    for (const wave of [before, after]) {
+      expect(pairs(wave)).toHaveLength(2 * COLUMN_COUNT)
+      expect(pairs(wave).every(([, y]) => y === 50)).toBe(true)
+    }
+    expect(pairs(reduction)).toHaveLength(COLUMN_COUNT)
+    expect(pairs(reduction).every(([, y]) => y === 0)).toBe(true)
+  })
+
+  it('run x from 0 to 100 over 200 points, along the top and back along the bottom', () => {
+    const { before, reduction } = toMixPoints([])
+    const wave = pairs(before)
+    const top = wave.slice(0, COLUMN_COUNT)
+    const bottom = wave.slice(COLUMN_COUNT)
+
+    expect(top[0]![0]).toBe(0)
+    expect(top[COLUMN_COUNT - 1]![0]).toBe(100)
+    expect(bottom[0]![0]).toBe(100)
+    expect(bottom[COLUMN_COUNT - 1]![0]).toBe(0)
+    expect(top.map(([x]) => x)).toEqual(bottom.map(([x]) => x).reverse())
+    expect(pairs(reduction)[0]![0]).toBe(0)
+    expect(pairs(reduction)[COLUMN_COUNT - 1]![0]).toBe(100)
+  })
+
+  it('draw before and after around the middle and the reduction from the top', () => {
+    const columns = Array.from({ length: COLUMN_COUNT }, () => column(0.5, 0.25, -12))
+    const { before, after, reduction } = toMixPoints(columns)
+
+    expect(pairs(before)[0]![1]).toBe(25)
+    expect(pairs(before)[COLUMN_COUNT]![1]).toBe(75)
+    expect(pairs(after)[0]![1]).toBe(37.5)
+    expect(pairs(after)[COLUMN_COUNT]![1]).toBe(62.5)
+    expect(pairs(reduction)[0]![1]).toBe(50)
+  })
+
+  it('pad fewer than 200 columns with silence on the left', () => {
+    const { before, reduction } = toMixPoints([column(1, 1, -24), column(1, 1, -24)])
+    const top = pairs(before).slice(0, COLUMN_COUNT)
+
+    expect(top.slice(0, COLUMN_COUNT - 2).every(([, y]) => y === 50)).toBe(true)
+    expect(top.slice(-2).map(([, y]) => y)).toEqual([0, 0])
+    expect(
+      pairs(reduction)
+        .map(([, y]) => y)
+        .slice(-3),
+    ).toEqual([0, 100, 100])
+  })
+
+  it('cut off what does not fit, keeping the newest', () => {
+    const columns = [
+      column(1, 1, 0),
+      ...Array.from({ length: COLUMN_COUNT }, () => column(0, 0, 0)),
+    ]
+    const top = pairs(toMixPoints(columns).before).slice(0, COLUMN_COUNT)
+
+    expect(top.every(([, y]) => y === 50)).toBe(true)
+  })
+
+  it('clip levels above 1 and a reduction below -24 dB', () => {
+    const { before, after, reduction } = toMixPoints([column(3, 1.5, -60)])
+
+    expect(pairs(before)[COLUMN_COUNT - 1]![1]).toBe(0)
+    expect(pairs(before)[COLUMN_COUNT]![1]).toBe(100)
+    expect(pairs(after)[COLUMN_COUNT - 1]![1]).toBe(0)
+    expect(pairs(reduction)[COLUMN_COUNT - 1]![1]).toBe(100)
   })
 })
