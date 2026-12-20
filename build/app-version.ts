@@ -52,7 +52,9 @@ export function appVersion(): string {
   try {
     commitsSinceTag = Number(git(`rev-list --count v${version}..HEAD`))
   } catch {
-    // The release tag is not in this clone, or has not been made yet
+    // The release tag is not in this clone: Cloudflare's build clones without tags. The release
+    // commit itself is still known by the message `pnpm release` gives it.
+    if (git('log -1 --format=%s') === `Release ${version}`) commitsSinceTag = 0
   }
 
   return formatVersion({ version, commit, dirty, commitsSinceTag })
