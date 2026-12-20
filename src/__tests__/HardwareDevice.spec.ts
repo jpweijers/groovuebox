@@ -38,7 +38,7 @@ describe('HardwareDevice header', () => {
   it('shows the version the app was built as', () => {
     const wrapper = mount(HardwareDevice)
 
-    expect(__APP_VERSION__).toMatch(/^\d+\.\d+\.\d+(\+[0-9a-f]+(-dirty)?)?$/)
+    expect(__APP_VERSION__).toMatch(/^\d+\.\d+\.\d+(\+(\d+\.)?[0-9a-f]+(-dirty)?)?$/)
     expect(wrapper.get('.header').text()).toContain(`v${__APP_VERSION__}`)
   })
 })

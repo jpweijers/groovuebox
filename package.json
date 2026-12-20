@@ -8,6 +8,7 @@
     "dev:device": "vite --mode device",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",
+    "release": "pnpm version --message \"Release %s\"",
     "preview:device": "vite preview --mode device",
     "test:unit": "vitest",
     "build-only": "vite build",
