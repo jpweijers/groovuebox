@@ -1,7 +1,7 @@
 ---
 id: 30
 title: Skip the delay and the filter while they are idle
-status: open
+status: spec'd
 created: 2026-12-20
 updated: 2026-12-20
 ---
