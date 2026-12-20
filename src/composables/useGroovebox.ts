@@ -100,10 +100,11 @@ export function useGroovebox() {
     }
   }
 
+  /** Clears every track and sound parameter, staying on the current preset. */
   function resetAllTracks(): void {
     stop()
 
-    persistedState.value = createGroovebox()
+    persistedState.value = createGroovebox(PRESETS[currentPresetIndex()])
     runtimeState.value = {
       isPlaying: false,
       currentStep: 0,

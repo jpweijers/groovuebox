@@ -7,6 +7,9 @@ import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
 import TriangleIcon from '@/components/Hardware/TriangleIcon.vue'
 import { TEMPO } from '@/domain/tempo.ts'
 
+/** Long enough that a bump doesn't wipe the groove, short enough not to feel like waiting. */
+const RESET_HOLD_MS = 500
+
 const { state, setBpm, play, stop, resetAllTracks, resetToStartingGroove } = useGroovebox()
 </script>
 <template>
@@ -25,8 +28,12 @@ const { state, setBpm, play, stop, resetAllTracks, resetToStartingGroove } = use
       <HardwareButton :active="state.isPlaying" class="play" @click="play()"
         ><TriangleIcon direction="right" /> PLAY</HardwareButton
       >
-      <HardwareButton hold @hold="resetAllTracks()">Clear All</HardwareButton>
-      <HardwareButton hold @hold="resetToStartingGroove()">Reset</HardwareButton>
+      <HardwareButton hold :hold-ms="RESET_HOLD_MS" @hold="resetAllTracks()"
+        >Clear All</HardwareButton
+      >
+      <HardwareButton hold :hold-ms="RESET_HOLD_MS" @hold="resetToStartingGroove()"
+        >Reset</HardwareButton
+      >
     </div>
   </HardwareSection>
 </template>

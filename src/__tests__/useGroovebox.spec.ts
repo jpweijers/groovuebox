@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { createGroovebox } from '@/domain/create.ts'
+import { PRESETS, presetSampleUrl } from '@/domain/presets.ts'
+import { toCompression, toTrackParameters } from '@/domain/sound-parameters.ts'
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
 import {
   FakeAudioContext,
@@ -333,6 +335,28 @@ describe('Clear All', () => {
     expect(isHeard(sources[0]!)).toBe(true)
     expect(delays[delays.length - 1]!.delayTime.value).toBeCloseTo(60 / 90)
     expect(crushers).toHaveLength(12)
+  })
+
+  it('stays on the current preset, with its samples and tempo, and clears the rest', async () => {
+    groovebox = await openWith(savedGroovebox())
+    groovebox.nextPreset()
+    const house = PRESETS[1]!
+    expect(groovebox.state.value.preset).toBe(house.name)
+
+    groovebox.resetAllTracks()
+
+    const { preset, tempo, compression, tracks } = groovebox.state.value
+    expect(preset).toBe(house.name)
+    expect(tempo).toBe(house.tempo)
+    expect(compression).toEqual(toCompression())
+    for (const track of tracks) {
+      expect(track).toMatchObject({
+        ...toTrackParameters(),
+        sampleUrl: presetSampleUrl(house, track.type),
+        muted: false,
+      })
+      expect(track.steps.some((step) => step.active)).toBe(false)
+    }
   })
 
   it('silences and shuts down the old channels without loading samples again', async () => {

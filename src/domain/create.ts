@@ -1,28 +1,29 @@
-import { TEMPO } from '@/domain/tempo.ts'
 import { STEP_COUNT } from '@/domain/steps.ts'
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
 import { toCompression, toTrackParameters } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
 import { TRACK_TYPES } from '@/domain/track-types.ts'
-import { PRESETS, presetSampleUrl } from '@/domain/presets.ts'
+import { PRESETS, presetSampleUrl, type Preset } from '@/domain/presets.ts'
 
-const STARTING_PRESET = PRESETS[0]!
-
-export function createGroovebox(): PersistedState {
+/**
+ * An empty groovebox on a preset: its samples and tempo, no steps, and every sound parameter at
+ * its default. The first preset unless another is given.
+ */
+export function createGroovebox(preset: Preset = PRESETS[0]!): PersistedState {
   return {
-    preset: STARTING_PRESET.name,
+    preset: preset.name,
     selectedTrack: 0,
-    tempo: TEMPO.default,
-    tracks: TRACK_TYPES.map(createTrack),
+    tempo: preset.tempo,
+    tracks: TRACK_TYPES.map((trackType) => createTrack(preset, trackType)),
     compression: toCompression(),
   }
 }
 
-function createTrack({ type, chokeGroup }: (typeof TRACK_TYPES)[number]): Track {
+function createTrack(preset: Preset, { type, chokeGroup }: (typeof TRACK_TYPES)[number]): Track {
   return {
     id: self.crypto.randomUUID(),
     type,
-    sampleUrl: presetSampleUrl(STARTING_PRESET, type),
+    sampleUrl: presetSampleUrl(preset, type),
     steps: Array.from({ length: STEP_COUNT }, () => ({ active: false, velocity: 1 })),
     chokeGroup,
     muted: false,

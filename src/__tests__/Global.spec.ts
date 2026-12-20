@@ -111,25 +111,25 @@ describe('Global Clear All and Reset', () => {
     const { state, button, activeKickSteps } = await mountWrecked()
 
     tap(button(label))
-    holdFor(button(label), 999)
+    holdFor(button(label), 499)
 
     expect(state.value.tempo).toBe(150)
     expect(activeKickSteps()).toEqual([1])
   })
 
-  it('clears everything after holding Clear All for a second', async () => {
+  it('clears everything after holding Clear All for half a second', async () => {
     const { state, button, activeKickSteps } = await mountWrecked()
 
-    holdFor(button('Clear All'), 1000)
+    holdFor(button('Clear All'), 500)
 
     expect(state.value.tempo).toBe(90)
     expect(activeKickSteps()).toEqual([])
   })
 
-  it('brings back the starting groove after holding Reset for a second', async () => {
+  it('brings back the starting groove after holding Reset for half a second', async () => {
     const { state, button, activeKickSteps } = await mountWrecked()
 
-    holdFor(button('Reset'), 1000)
+    holdFor(button('Reset'), 500)
 
     expect(state.value.tempo).toBe(90)
     expect(activeKickSteps()).toEqual([0, 7, 10])
