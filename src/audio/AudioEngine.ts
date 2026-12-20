@@ -8,6 +8,7 @@ import {
 import type { Track } from '@/domain/track.interface.ts'
 import { KNEE_DB, LOOKAHEAD_SECONDS, makeupGainDb, toLinear } from '@/audio/compression.ts'
 import { glide, TrackChannel, type Hit, type Voice } from '@/audio/TrackChannel.ts'
+import { sampleLibrary } from '@/audio/SampleLibrary.ts'
 import bitcrusherUrl from '@/audio/Bitcrusher.ts?worker&url'
 
 /** The part of the groovebox that determines what you hear. */
@@ -54,15 +55,23 @@ class AudioEngine {
   private state: AudibleState | null = null
   private startAttempt = 0
 
-  private readonly loads = new Map<string, Promise<void>>()
-  private readonly samples = new Map<string, AudioBuffer>()
-  /** Samples that could not be loaded. Their tracks stay silent until the next `start`. */
-  private readonly failedSamples = new Set<string>()
+  /** Cleared when it fails, so that the next `start` tries again. */
+  private crusherLoading: Promise<void> | null = null
   /** Channels need the crusher, which can only be loaded after a click. */
   private crusherLoaded = false
   private readonly channels = new Map<string, TrackChannel>()
   private readonly chokeVoices = new Map<ChokeGroup, Voice>()
   private readonly appliedCompression: Partial<Compression> = {}
+
+  constructor() {
+    // Gives a track its sample once it is there, or silences it when it failed
+    sampleLibrary.onSettled(() => {
+      // Before that, `start` brings the tracks up to date when it is ready
+      if (this.output && this.state && this.crusherLoaded) {
+        this.updateChannels(this.output, this.state)
+      }
+    })
+  }
 
   /** Makes the sound match the groovebox. Safe to call at any time, also before `start`. */
   update(state: AudibleState): void {
@@ -86,8 +95,10 @@ class AudioEngine {
 
     // WebKit sets 'interrupted' (not 'suspended') when the app comes back from the background
     if (context.state !== 'running') await context.resume()
-    this.failedSamples.clear()
-    await this.load(context)
+    // Channels are created as soon as their sample is there, and they need the crusher
+    await this.loadCrusher(context)
+    // A sample that can't be loaded only silences its own track
+    await sampleLibrary.prepare((this.state?.tracks ?? []).map((track) => track.sampleUrl))
 
     if (attempt !== this.startAttempt) return false
 
@@ -102,18 +113,6 @@ class AudioEngine {
     for (const channel of this.channels.values()) {
       channel.voice?.release(this.currentTime)
     }
-  }
-
-  /**
-   * Loads a sample and keeps it, so that playing it later does not fetch it again.
-   * Needs no click: it creates no `AudioContext`.
-   */
-  async loadSample(url: string): Promise<AudioBuffer> {
-    await this.loadOnce(url, async () => {
-      this.samples.set(url, await fetchSample(url))
-    })
-
-    return this.samples.get(url)!
   }
 
   playSample(hit: ScheduledHit): void {
@@ -230,70 +229,39 @@ class AudioEngine {
 
     for (const track of tracks) {
       let channel = this.channels.get(track.id)
-      const sample = this.samples.get(track.sampleUrl)
+      const sample = sampleLibrary.sample(track.sampleUrl)
 
-      if (!sample) this.loadInBackground(track.sampleUrl)
-
-      if (!channel) {
-        if (!sample) continue
-
-        channel = new TrackChannel(context, sample, reverb, master)
-        this.channels.set(track.id, channel)
-      } else if (sample) {
-        // Until the new sample is there, the track keeps playing its old one
-        channel.sample = sample
-      } else if (this.failedSamples.has(track.sampleUrl)) {
+      if (sample === 'failed') {
         // Silent, like a track without a sample. A new channel gets all settings back from the track
-        channel.remove()
+        channel?.remove()
         this.channels.delete(track.id)
         continue
+      }
+
+      if (sample === 'loading' || sample === null) {
+        // Until the new sample is there, the track keeps playing its old one, and a ringing hit rings out
+        if (!channel) continue
+      } else if (!channel) {
+        channel = new TrackChannel(context, sample, reverb, master)
+        this.channels.set(track.id, channel)
+      } else {
+        channel.sample = sample
       }
 
       channel.update(track, tempo, isAudible(track, soloedTrackIds))
     }
   }
 
-  private async load(context: AudioContext): Promise<void> {
-    // Channels are created as soon as their sample is there, and they need the crusher
-    await this.loadOnce(bitcrusherUrl, () => context.audioWorklet.addModule(bitcrusherUrl))
+  private async loadCrusher(context: AudioContext): Promise<void> {
+    this.crusherLoading ??= context.audioWorklet
+      .addModule(bitcrusherUrl)
+      .catch((error: unknown) => {
+        // Try again on the next start
+        this.crusherLoading = null
+        throw error
+      })
+    await this.crusherLoading
     this.crusherLoaded = true
-
-    const urls = (this.state?.tracks ?? []).map((track) => track.sampleUrl).filter(Boolean)
-    // A sample that can't be loaded only silences its own track
-    await Promise.all(
-      urls.map((url) => this.loadSample(url).catch(() => this.failedSamples.add(url))),
-    )
-  }
-
-  /** Loads a sample that a track switched to while playing, and gives it to the track once it is there. */
-  private loadInBackground(url: string): void {
-    if (!url || this.failedSamples.has(url) || this.loads.has(url)) return
-
-    const updateTracks = () => {
-      // Before that, `start` brings the tracks up to date when it is ready
-      if (this.output && this.state && this.crusherLoaded) {
-        this.updateChannels(this.output, this.state)
-      }
-    }
-
-    this.loadSample(url).then(updateTracks, () => {
-      this.failedSamples.add(url)
-      updateTracks()
-    })
-  }
-
-  private loadOnce(url: string, load: () => Promise<void>): Promise<void> {
-    const existing = this.loads.get(url)
-    if (existing) return existing
-
-    const loading = load().catch((error: unknown) => {
-      // Try again on the next start
-      this.loads.delete(url)
-      throw error
-    })
-    this.loads.set(url, loading)
-
-    return loading
   }
 }
 
@@ -305,19 +273,6 @@ function createAnalyser(context: AudioContext): AnalyserNode {
 
 function isAudible(track: Track, soloedTrackIds: string[]): boolean {
   return soloedTrackIds.length > 0 ? soloedTrackIds.includes(track.id) : !track.muted
-}
-
-/** Decoded without an `AudioContext`, which browsers only allow after a click. */
-async function fetchSample(url: string): Promise<AudioBuffer> {
-  const response = await fetch(url)
-
-  if (!response.ok) {
-    throw new Error(`Could not load sample from "${url}"`)
-  }
-
-  // Any context can decode. The sample rate is only that of the decoded buffer: playing converts it
-  const decoder = new OfflineAudioContext(1, 1, 44_100)
-  return decoder.decodeAudioData(await response.arrayBuffer())
 }
 
 function createReverbImpulse(context: AudioContext): AudioBuffer {

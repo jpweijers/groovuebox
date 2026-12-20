@@ -1,7 +1,7 @@
 ---
 id: 33
 title: "Sample library: move sample loading out of the AudioEngine"
-status: spec'd
+status: done
 created: 2026-12-20
 updated: 2026-12-20
 ---

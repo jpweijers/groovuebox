@@ -6,7 +6,6 @@ import {
   FakeAudioContext,
   FakeGain,
   type FakeNode,
-  FakeOfflineAudioContext,
   installFakeWebAudio,
   isHeard,
 } from './fakeWebAudio'
@@ -22,8 +21,6 @@ async function openEngine(): Promise<Engine> {
   return audioEngine
 }
 
-const sampleUrl = createGroovebox().tracks[0]!.sampleUrl
-
 /** Whether a path of connections leads from `from` to `target`. */
 function reaches(from: FakeNode, target: FakeNode, visited = new Set<FakeNode>()): boolean {
   if (from === target) return true
@@ -35,50 +32,6 @@ function reaches(from: FakeNode, target: FakeNode, visited = new Set<FakeNode>()
 beforeEach(() => installFakeWebAudio())
 afterEach(() => vi.unstubAllGlobals())
 
-describe('loading one sample', () => {
-  it('creates no AudioContext, because that needs a click', async () => {
-    const engine = await openEngine()
-
-    await engine.loadSample(sampleUrl)
-
-    expect(FakeAudioContext.instances).toHaveLength(0)
-    expect(fetch).toHaveBeenCalledTimes(1)
-  })
-
-  it('decodes with an OfflineAudioContext', async () => {
-    const engine = await openEngine()
-
-    await engine.loadSample(sampleUrl)
-
-    expect(FakeOfflineAudioContext.instances).toHaveLength(1)
-  })
-
-  it('gives the decoded sample', async () => {
-    const engine = await openEngine()
-
-    expect(await engine.loadSample(sampleUrl)).toMatchObject({ numberOfChannels: 1, length: 640 })
-  })
-
-  it('is not fetched again when loaded twice or when playing afterwards', async () => {
-    const engine = await openEngine()
-
-    await engine.loadSample(sampleUrl)
-    await engine.loadSample(sampleUrl)
-    await engine.start()
-
-    const fetched = vi.mocked(fetch).mock.calls.filter(([url]) => url === sampleUrl)
-    expect(fetched).toHaveLength(1)
-  })
-
-  it('tries again after a failure', async () => {
-    const engine = await openEngine()
-    vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'))
-
-    await expect(engine.loadSample(sampleUrl)).rejects.toThrow('offline')
-    await expect(engine.loadSample(sampleUrl)).resolves.toMatchObject({ length: 640 })
-  })
-})
-
 describe('changing a sample', () => {
   const NEW_URL = '/samples/house/HS_KCK_Round_01.wav'
 
@@ -86,6 +39,7 @@ describe('changing a sample', () => {
   async function openPlaying() {
     vi.resetModules()
     const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const { sampleLibrary } = await import('@/audio/SampleLibrary.ts')
     const state = createGroovebox()
     const audible = () => ({ ...state, soloedTrackIds: [] })
     audioEngine.update(audible())
@@ -105,12 +59,12 @@ describe('changing a sample', () => {
       kick.sampleUrl = url
       audioEngine.update(audible())
     }
-    return { engine: audioEngine, state, kick, hit, lastBuffer, changeKick }
+    return { engine: audioEngine, sampleLibrary, state, kick, hit, lastBuffer, changeKick }
   }
 
   it('plays the old sample until the new one has loaded, then the new one, on the same channel', async () => {
-    const { engine, kick, hit, lastBuffer, changeKick } = await openPlaying()
-    const oldBuffer = await engine.loadSample(kick.sampleUrl)
+    const { sampleLibrary, kick, hit, lastBuffer, changeKick } = await openPlaying()
+    const oldBuffer = await sampleLibrary.load(kick.sampleUrl)
     const crushers = FakeAudioContext.current.crushers.length
     let finish!: () => void
     vi.mocked(fetch).mockImplementationOnce(async () => {
@@ -125,7 +79,7 @@ describe('changing a sample', () => {
     finish()
     await vi.waitFor(async () => {
       hit(2)
-      expect(lastBuffer()).toBe(await engine.loadSample(NEW_URL))
+      expect(lastBuffer()).toBe(await sampleLibrary.load(NEW_URL))
     })
     expect(lastBuffer()).not.toBe(oldBuffer)
     expect(FakeAudioContext.current.crushers).toHaveLength(crushers)
@@ -175,6 +129,48 @@ describe('changing a sample', () => {
       hit(2)
       expect(sources()).toBe(before)
     })
+  })
+
+  it('plays a track whose sample failed on start once the display loads it, without another update', async () => {
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const { sampleLibrary } = await import('@/audio/SampleLibrary.ts')
+    const state = createGroovebox()
+    const kick = state.tracks[0]!
+    const fetched = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url) =>
+      url === kick.sampleUrl ? ({ ok: false } as Response) : fetched(url),
+    )
+    audioEngine.update({ ...state, soloedTrackIds: [] })
+    await audioEngine.start()
+    const hit = () =>
+      audioEngine.playSample({
+        trackId: kick.id,
+        chokeGroup: null,
+        time: 1,
+        velocity: 1,
+        pitch: 0,
+        decay: 2_000,
+      })
+    hit()
+    expect(FakeAudioContext.current.sources).toHaveLength(0)
+    vi.mocked(fetch).mockImplementation(fetched)
+
+    const sample = await sampleLibrary.load(kick.sampleUrl)
+
+    hit()
+    expect(FakeAudioContext.current.sources).toHaveLength(1)
+    expect(FakeAudioContext.current.sources[0]!.buffer).toBe(sample)
+  })
+
+  it('keeps the channel of a track whose sample becomes empty', async () => {
+    const { sampleLibrary, kick, hit, lastBuffer, changeKick } = await openPlaying()
+    const oldBuffer = await sampleLibrary.load(kick.sampleUrl)
+
+    changeKick('')
+    hit(1)
+
+    expect(lastBuffer()).toBe(oldBuffer)
   })
 })
 

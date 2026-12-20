@@ -1,4 +1,4 @@
-import { audioEngine } from '@/audio/AudioEngine.ts'
+import { sampleLibrary } from '@/audio/SampleLibrary.ts'
 import {
   BAR_COUNT,
   computeWaveform,
@@ -64,7 +64,7 @@ export function useWaveform(
       if (!url) return
 
       try {
-        const buffer = await audioEngine.loadSample(url)
+        const buffer = await sampleLibrary.load(url)
         // The selection may have moved on while loading
         if (url !== toValue(track)?.sampleUrl) return
 
