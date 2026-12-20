@@ -336,12 +336,13 @@ describe('Clear All', () => {
     groovebox = await openWith(savedGroovebox())
     await groovebox.play()
     const oldCrushers = [...FakeAudioContext.current.crushers]
-    expect(oldCrushers.every((crusher) => isHeard(crusher))).toBe(true)
+    const oldFilters = [...FakeAudioContext.current.filters]
+    expect(oldFilters.every((filter) => isHeard(filter))).toBe(true)
 
     groovebox.resetAllTracks()
     await groovebox.play()
 
-    expect(oldCrushers.some((crusher) => isHeard(crusher))).toBe(false)
+    expect(oldFilters.some((filter) => isHeard(filter))).toBe(false)
     expect(oldCrushers.every((crusher) => crusher.stopped)).toBe(true)
     expect(fetch).toHaveBeenCalledTimes(6)
     expect(FakeAudioContext.instances).toHaveLength(1)
@@ -403,7 +404,7 @@ describe('Reset to the starting groove', () => {
   it('sends the new state to the engine', async () => {
     groovebox = await openWith(savedGroovebox(wrecked))
     await groovebox.play()
-    const { compressor, crushers, delays } = FakeAudioContext.current
+    const { compressor, crushers, filters, delays } = FakeAudioContext.current
     const oldCrushers = [...crushers]
 
     groovebox.resetToStartingGroove()
@@ -412,7 +413,7 @@ describe('Reset to the starting groove', () => {
     expect(compressor.ratio.value).toBe(2)
     expect(delays[0]!.delayTime.value).toBeCloseTo(60 / 90)
     expect(crushers).toEqual(oldCrushers)
-    expect(crushers.every((crusher) => isHeard(crusher))).toBe(true)
+    expect(filters.every((filter) => isHeard(filter))).toBe(true)
   })
 
   it('is saved under groovebox', async () => {
@@ -615,7 +616,7 @@ describe('mute and solo', () => {
     groovebox = await openWith(savedGroovebox(change))
     await groovebox.play()
     const ids = groovebox.state.value.tracks.map(({ id }) => id)
-    const heard = () => FakeAudioContext.current.crushers.map((crusher) => isHeard(crusher))
+    const heard = () => FakeAudioContext.current.filters.map((filter) => isHeard(filter))
     return { groovebox, ids, heard }
   }
 

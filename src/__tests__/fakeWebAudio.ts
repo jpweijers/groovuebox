@@ -62,6 +62,11 @@ export class FakeDelay extends FakeNode {
   }
 }
 
+export class FakeFilter extends FakeNode {
+  readonly frequency = new FakeParam()
+  readonly Q = new FakeParam()
+}
+
 export class FakeConvolver extends FakeNode {
   buffer: unknown = null
 }
@@ -144,6 +149,9 @@ export class FakeAudioContext {
     return this.allDelays.filter((delay) => delay.feedback)
   }
   readonly convolvers: FakeConvolver[] = []
+  /** One per channel, always on its path to the speakers. */
+  readonly filters: FakeFilter[] = []
+  readonly distortions: FakeNode[] = []
   readonly sources: FakeSource[] = []
   compressor!: FakeCompressor
   workletLoaded = false
@@ -184,10 +192,14 @@ export class FakeAudioContext {
     return Object.assign(new FakeNode('panner'), { pan: new FakeParam() })
   }
   createBiquadFilter() {
-    return Object.assign(new FakeNode('filter'), { frequency: new FakeParam(), Q: new FakeParam() })
+    const filter = new FakeFilter('filter')
+    this.filters.push(filter)
+    return filter
   }
   createWaveShaper() {
-    return new FakeNode('distortion')
+    const distortion = new FakeNode('distortion')
+    this.distortions.push(distortion)
+    return distortion
   }
   createConvolver() {
     const convolver = new FakeConvolver('reverb')

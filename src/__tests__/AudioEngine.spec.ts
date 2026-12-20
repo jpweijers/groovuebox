@@ -23,6 +23,14 @@ async function openEngine(): Promise<Engine> {
 
 const sampleUrl = createGroovebox().tracks[0]!.sampleUrl
 
+/** Whether a path of connections leads from `from` to `target`. */
+function reaches(from: FakeNode, target: FakeNode, visited = new Set<FakeNode>()): boolean {
+  if (from === target) return true
+  if (visited.has(from)) return false
+  visited.add(from)
+  return from.outputs.some((output) => reaches(output, target, visited))
+}
+
 beforeEach(() => installFakeWebAudio())
 afterEach(() => vi.unstubAllGlobals())
 
@@ -320,6 +328,22 @@ describe('measuring the mix', () => {
     expect(mix.before.every((sample) => sample === 0.5)).toBe(true)
     expect(mix.after.every((sample) => sample === 0.25)).toBe(true)
   })
+
+  it('fills the same two arrays on every read, so it makes no garbage', async () => {
+    const { engine, before, after } = await openMix()
+    before.level = 0.5
+    after.level = 0.25
+    const first = engine.readMix()!
+
+    before.level = 0.125
+    after.level = 0.375
+    const second = engine.readMix()!
+
+    expect(second.before).toBe(first.before)
+    expect(second.after).toBe(first.after)
+    expect(second.before.every((sample) => sample === 0.125)).toBe(true)
+    expect(second.after.every((sample) => sample === 0.375)).toBe(true)
+  })
 })
 
 describe('releasing a decaying hit', () => {
@@ -467,14 +491,6 @@ describe('the shared reverb', () => {
     return context.gains.filter((gain) => gain.outputs.includes(convolver))
   }
 
-  /** Whether a path of connections leads from `from` to `target`. */
-  function reaches(from: FakeNode, target: FakeNode, visited = new Set<FakeNode>()): boolean {
-    if (from === target) return true
-    if (visited.has(from)) return false
-    visited.add(from)
-    return from.outputs.some((output) => reaches(output, target, visited))
-  }
-
   /** Whether sound from `from` gets to `target`: not through a gain that is at 0, like `isHeard`. */
   function feeds(from: FakeNode, target: FakeNode, visited = new Set<FakeNode>()): boolean {
     if (from === target) return true
@@ -511,15 +527,15 @@ describe('the shared reverb', () => {
     const sends = sendsInto(context, reverb)
 
     expect(sends).toHaveLength(3)
-    for (const crusher of context.crushers) {
-      expect(sends.some((send) => reaches(crusher, send))).toBe(true)
+    for (const filter of context.filters) {
+      expect(sends.some((send) => reaches(filter, send))).toBe(true)
     }
   })
 
   it('stays connected to master when a track is removed, and the others still feed it', async () => {
     const { context, master, update, tracks } = await openWithTracks(3)
     const reverb = context.convolvers[0]!
-    const [removed, ...remaining] = context.crushers
+    const [removed, ...remaining] = context.filters
 
     update(tracks.slice(1, 3))
 
@@ -527,13 +543,13 @@ describe('the shared reverb', () => {
     expect(reverb.outputs).toEqual([master])
     expect(reaches(removed!, reverb)).toBe(false)
     expect(sendsInto(context, reverb)).toHaveLength(2)
-    for (const crusher of remaining) expect(reaches(crusher, reverb)).toBe(true)
+    for (const filter of remaining) expect(reaches(filter, reverb)).toBe(true)
   })
 
   it('gets nothing from a muted track, and gets it again once the track is unmuted', async () => {
     const { context, update, tracks } = await openWithTracks(3)
     const reverb = context.convolvers[0]!
-    const [kick, snare, hat] = context.crushers
+    const [kick, snare, hat] = context.filters
 
     tracks[0]!.muted = true
     update()
@@ -551,7 +567,7 @@ describe('the shared reverb', () => {
   it('gets nothing from the tracks that are not soloed', async () => {
     const { context, update, tracks } = await openWithTracks(3)
     const reverb = context.convolvers[0]!
-    const [kick, snare, hat] = context.crushers
+    const [kick, snare, hat] = context.filters
 
     update(undefined, [tracks[1]!.id])
 
@@ -561,6 +577,107 @@ describe('the shared reverb', () => {
 
     update()
 
-    expect(context.crushers.every((crusher) => feeds(crusher, reverb))).toBe(true)
+    expect(context.filters.every((filter) => feeds(filter, reverb))).toBe(true)
+  })
+})
+
+/** Starts the engine with the kick only, and gives a way to change its sound and play a hit. */
+async function openKick() {
+  vi.resetModules()
+  const { audioEngine } = await import('@/audio/AudioEngine.ts')
+  const state = createGroovebox()
+  const kick = state.tracks[0]!
+  const update = () => audioEngine.update({ ...state, tracks: [kick], soloedTrackIds: [] })
+  update()
+  await audioEngine.start()
+
+  const context = FakeAudioContext.current
+  const master = context.gains.find((gain) => gain.outputs.includes(context.compressor))!
+  const change = (sound: Partial<typeof kick>) => {
+    Object.assign(kick, sound)
+    update()
+  }
+  const drive = (amount: number) => change({ distortion: amount })
+  const hit = () => {
+    audioEngine.playSample({
+      trackId: kick.id,
+      chokeGroup: null,
+      time: context.currentTime,
+      velocity: 1,
+      pitch: 0,
+      decay: 2_000,
+    })
+    return context.sources[context.sources.length - 1]!
+  }
+  return { context, master, change, drive, hit }
+}
+
+describe('skipping the distortion', () => {
+  it('leaves the distortion out of the path at drive 0', async () => {
+    const { context, master, hit } = await openKick()
+    const source = hit()
+
+    expect(context.distortions).toHaveLength(1)
+    expect(reaches(source, context.distortions[0]!)).toBe(false)
+    expect(reaches(source, master)).toBe(true)
+  })
+
+  it('plays through the distortion with drive, and skips it again back at 0', async () => {
+    const { context, master, drive, hit } = await openKick()
+    const distortion = context.distortions[0]!
+    const source = hit()
+
+    drive(0.4)
+    expect(reaches(source, distortion)).toBe(true)
+    expect(reaches(distortion, master)).toBe(true)
+    expect(reaches(hit(), distortion)).toBe(true)
+
+    drive(0)
+    expect(reaches(source, distortion)).toBe(false)
+    expect(reaches(source, master)).toBe(true)
+  })
+})
+
+describe('skipping the bitcrusher', () => {
+  it('leaves the crusher out of the path at 16 bits and rate 1, without stopping it', async () => {
+    const { context, master, hit } = await openKick()
+    const [crusher] = context.crushers
+    const source = hit()
+
+    expect(reaches(source, crusher!)).toBe(false)
+    expect(reaches(source, master)).toBe(true)
+    expect(crusher!.stopped).toBe(false)
+  })
+
+  it.each([
+    ['bit depth below 16', { bitDepth: 8 }],
+    ['rate above 1', { sampleRateReduction: 4 }],
+  ])('plays through the crusher with %s, and skips it again back at neutral', async (_, sound) => {
+    const { context, master, change, hit } = await openKick()
+    const [crusher] = context.crushers
+    const source = hit()
+
+    change(sound)
+    expect(reaches(source, crusher!)).toBe(true)
+    expect(reaches(crusher!, master)).toBe(true)
+
+    change({ bitDepth: 16, sampleRateReduction: 1 })
+    expect(reaches(source, crusher!)).toBe(false)
+    expect(reaches(source, master)).toBe(true)
+    expect(crusher!.stopped).toBe(false)
+  })
+
+  it('crushes before it distorts when both are in use', async () => {
+    const { context, master, change, hit } = await openKick()
+    const [crusher] = context.crushers
+    const [distortion] = context.distortions
+
+    change({ bitDepth: 6, distortion: 0.5 })
+    const source = hit()
+
+    expect(reaches(source, crusher!)).toBe(true)
+    expect(reaches(crusher!, distortion!)).toBe(true)
+    expect(reaches(distortion!, crusher!)).toBe(false)
+    expect(reaches(distortion!, master)).toBe(true)
   })
 })

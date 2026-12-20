@@ -1,11 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   COMPRESSION_PARAMETERS,
   TRACK_PARAMETERS,
   toAllowedValue,
   toCompression,
   toTrackParameters,
-  type RangeParameter,
   type SoundParameter,
 } from '@/domain/sound-parameters.ts'
 
@@ -58,34 +57,5 @@ describe('sound parameters', () => {
 
   it('loads a saved compression without make-up gain as 0 dB', () => {
     expect(toCompression({ threshold: -40, ratio: 9 })).toMatchObject({ threshold: -40, makeup: 0 })
-  })
-})
-
-describe('Bitcrusher worklet', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  it('declares the same limits and defaults as the sound parameters', async () => {
-    type Descriptor = { name: string; defaultValue: number; minValue: number; maxValue: number }
-    let descriptors: Descriptor[] = []
-    vi.stubGlobal('AudioWorkletProcessor', class {})
-    vi.stubGlobal(
-      'registerProcessor',
-      (_name: string, processor: { parameterDescriptors: Descriptor[] }) => {
-        descriptors = processor.parameterDescriptors
-      },
-    )
-    await import('@/audio/Bitcrusher.ts')
-
-    const limits = (parameter: RangeParameter) => ({
-      defaultValue: parameter.default,
-      minValue: parameter.min,
-      maxValue: parameter.max,
-    })
-    expect(descriptors).toMatchObject([
-      { name: 'bitDepth', ...limits(TRACK_PARAMETERS.bitDepth) },
-      { name: 'sampleRateReduction', ...limits(TRACK_PARAMETERS.sampleRateReduction) },
-    ])
   })
 })

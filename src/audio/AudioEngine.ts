@@ -43,6 +43,8 @@ interface Output {
   makeup: GainNode
   beforeAnalyser: AnalyserNode
   afterAnalyser: AnalyserNode
+  /** What `readMix` fills and returns, so that measuring every frame makes no garbage. */
+  measured: { before: Float32Array<ArrayBuffer>; after: Float32Array<ArrayBuffer> }
   /** The one reverb all tracks send into. Its output goes into `master`. */
   reverb: ConvolverNode
 }
@@ -128,13 +130,15 @@ class AudioEngine {
     if (chokeGroup) this.chokeVoices.set(chokeGroup, voice)
   }
 
-  /** Measures the mix. Gives null before the first `start`: it creates no `AudioContext`. */
+  /**
+   * Measures the mix. Gives null before the first `start`: it creates no `AudioContext`.
+   * Every call fills and returns the same two arrays: read them right away, and don't keep them.
+   */
   readMix(): MixSamples | null {
     if (!this.output) return null
 
-    const { context, beforeAnalyser, afterAnalyser } = this.output
-    const before = new Float32Array(beforeAnalyser.fftSize)
-    const after = new Float32Array(afterAnalyser.fftSize)
+    const { context, beforeAnalyser, afterAnalyser, measured } = this.output
+    const { before, after } = measured
     beforeAnalyser.getFloatTimeDomainData(before)
     afterAnalyser.getFloatTimeDomainData(after)
 
@@ -179,6 +183,10 @@ class AudioEngine {
         makeup,
         beforeAnalyser,
         afterAnalyser,
+        measured: {
+          before: new Float32Array(beforeAnalyser.fftSize),
+          after: new Float32Array(afterAnalyser.fftSize),
+        },
         reverb,
       }
     }

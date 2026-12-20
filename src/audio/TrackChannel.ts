@@ -48,11 +48,13 @@ export class Voice {
   }
 }
 
-/** The effects chain a track plays through, from crusher to mute, and its send into the shared reverb. */
+/** The effects chain a track plays through, from input to mute, and its send into the shared reverb. */
 export class TrackChannel {
   /** The most recent hit. A track plays one at a time. */
   voice: Voice | null = null
 
+  /** Where hits come in. From here the sound skips the effects that are at neutral. */
+  private readonly input: GainNode
   private readonly bitcrusher: AudioWorkletNode
   private readonly distortion: WaveShaperNode
   private readonly filter: BiquadFilterNode
@@ -66,6 +68,8 @@ export class TrackChannel {
   private readonly mute: GainNode
 
   private readonly applied: Partial<TrackParameters> = {}
+  private distorting = false
+  private crushing = false
   private tempo = 0
 
   constructor(
@@ -76,6 +80,8 @@ export class TrackChannel {
     reverb: AudioNode,
     output: AudioNode,
   ) {
+    this.input = context.createGain()
+
     this.bitcrusher = new AudioWorkletNode(context, 'bitcrusher', {
       numberOfInputs: 1,
       numberOfOutputs: 1,
@@ -105,8 +111,7 @@ export class TrackChannel {
 
     this.mute = context.createGain()
 
-    this.bitcrusher.connect(this.distortion)
-    this.distortion.connect(this.filter)
+    this.route()
     this.filter.connect(this.volume)
     this.volume.connect(this.panner)
     this.panner.connect(this.preReverbMix)
@@ -158,7 +163,7 @@ export class TrackChannel {
 
     source.connect(gain)
     gain.connect(releaseGain)
-    releaseGain.connect(this.bitcrusher)
+    releaseGain.connect(this.input)
     source.start(time)
 
     if (decay < TRACK_PARAMETERS.decay.max) {
@@ -183,6 +188,7 @@ export class TrackChannel {
     this.bitcrusher.port.postMessage('stop')
 
     for (const node of [
+      this.input,
       this.bitcrusher,
       this.distortion,
       this.filter,
@@ -223,16 +229,53 @@ export class TrackChannel {
     decay: null,
     distortion: (value) => {
       this.distortion.curve = createDistortionCurve(value)
+      this.distorting = value > 0
+      this.route()
     },
     delay: (value) => this.glide(this.delaySend.gain, value),
     delayFeedback: (value) => this.glide(this.delayFeedback.gain, value),
     delayDivision: (value) => this.glide(this.delay.delayTime, delaySeconds(value, this.tempo)),
-    bitDepth: (value) => this.glide(this.bitcrusher.parameters.get('bitDepth')!, value),
-    sampleRateReduction: (value) =>
-      this.glide(this.bitcrusher.parameters.get('sampleRateReduction')!, value),
+    bitDepth: (value) => {
+      this.glide(this.bitcrusher.parameters.get('bitDepth')!, value)
+      this.routeCrusher()
+    },
+    sampleRateReduction: (value) => {
+      this.glide(this.bitcrusher.parameters.get('sampleRateReduction')!, value)
+      this.routeCrusher()
+    },
     swing: null,
     swingDivision: null,
     offset: null,
+  }
+
+  /** Skipped at 16 bits and rate 1. Kept, not stopped, so it can come straight back. */
+  private routeCrusher(): void {
+    const { bitDepth, sampleRateReduction } = this.applied
+    const crushing =
+      (bitDepth ?? TRACK_PARAMETERS.bitDepth.default) !== TRACK_PARAMETERS.bitDepth.default ||
+      (sampleRateReduction ?? TRACK_PARAMETERS.sampleRateReduction.default) !==
+        TRACK_PARAMETERS.sampleRateReduction.default
+
+    if (crushing === this.crushing) return
+    this.crushing = crushing
+    this.route()
+  }
+
+  /**
+   * Connects `input` to the filter through the effects that are in use. At neutral they would
+   * pass the sound unchanged, so switching while one is at neutral can't be heard.
+   */
+  private route(): void {
+    const chain: AudioNode[] = [this.input]
+    if (this.crushing) chain.push(this.bitcrusher)
+    if (this.distorting) chain.push(this.distortion)
+    chain.push(this.filter)
+
+    // Each of these has one place to go in the chain, so they can be disconnected entirely
+    this.input.disconnect()
+    this.bitcrusher.disconnect()
+    this.distortion.disconnect()
+    for (let i = 1; i < chain.length; i++) chain[i - 1]!.connect(chain[i]!)
   }
 
   private glide(parameter: AudioParam, value: number): void {

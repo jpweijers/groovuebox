@@ -55,6 +55,9 @@ class Bitcrusher extends AudioWorkletProcessor {
       return true
     }
 
+    // Nothing is connected: the browser already gives silent outputs, so there is nothing to do
+    if (input.length === 0) return true
+
     const bitDepth = Math.round(parameters.bitDepth?.[0] ?? TRACK_PARAMETERS.bitDepth.default)
     const reduction = Math.round(
       parameters.sampleRateReduction?.[0] ?? TRACK_PARAMETERS.sampleRateReduction.default,

@@ -43,3 +43,19 @@ describe('FakeAudioContext convolvers', () => {
     expect(context.convolvers).toHaveLength(2)
   })
 })
+
+describe('FakeAudioContext filters and distortions', () => {
+  it('records every biquad filter and every waveshaper it creates', () => {
+    const context = new FakeAudioContext()
+    expect(context.filters).toEqual([])
+    expect(context.distortions).toEqual([])
+
+    const filter = context.createBiquadFilter()
+    const distortion = context.createWaveShaper()
+
+    expect(context.filters).toEqual([filter])
+    expect(context.distortions).toEqual([distortion])
+    expect(filter.frequency).toBeDefined()
+    expect(filter.Q).toBeDefined()
+  })
+})
