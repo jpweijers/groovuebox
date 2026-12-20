@@ -3,6 +3,7 @@ import HardwareSection from '@/components/Hardware/HardwareSection.vue'
 import { useGroovebox } from '@/composables/useGroovebox.ts'
 import HardwareButton, { type BacklightColor } from '@/components/Hardware/HardwareButton.vue'
 import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
+import TriangleIcon from '@/components/Hardware/TriangleIcon.vue'
 import type { Track } from '@/domain/track.interface.ts'
 
 /** Quicker than Clear All and Reset: switching genres is part of playing, not a do-over. */
@@ -33,13 +34,23 @@ function isBacklit(track: Track): boolean {
 <template>
   <HardwareSection class="tracks" title="Tracks">
     <div class="preset">
-      <HardwareButton class="preset__arrow" hold :hold-ms="PRESET_HOLD_MS" @hold="previousPreset()"
-        >◀</HardwareButton
-      >
+      <HardwareButton
+        class="preset__arrow"
+        aria-label="Previous preset"
+        hold
+        :hold-ms="PRESET_HOLD_MS"
+        @hold="previousPreset()"
+        ><TriangleIcon direction="left"
+      /></HardwareButton>
       <HardwareLCD class="preset__name">{{ state.preset }}</HardwareLCD>
-      <HardwareButton class="preset__arrow" hold :hold-ms="PRESET_HOLD_MS" @hold="nextPreset()"
-        >▶</HardwareButton
-      >
+      <HardwareButton
+        class="preset__arrow"
+        aria-label="Next preset"
+        hold
+        :hold-ms="PRESET_HOLD_MS"
+        @hold="nextPreset()"
+        ><TriangleIcon direction="right"
+      /></HardwareButton>
     </div>
     <div class="track-grid">
       <HardwareButton

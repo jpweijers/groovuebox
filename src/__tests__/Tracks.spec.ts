@@ -41,8 +41,9 @@ async function mountTracks() {
   const groovebox = useGroovebox()
   const wrapper = mount(Tracks)
   const button = (label: string) => {
-    const element = wrapper.findAll('button').find((found) => found.text() === label)!
-      .element as HTMLElement
+    const element = wrapper
+      .findAll('button')
+      .find((found) => found.attributes('aria-label') === label)!.element as HTMLElement
     // jsdom has no pointer capture
     element.setPointerCapture = vi.fn()
     element.hasPointerCapture = vi.fn(() => true)
@@ -61,7 +62,7 @@ describe('Tracks preset picker', () => {
     expect(lcd()).toBe('Boom Bap')
   })
 
-  it.each(['◀', '▶'])('does nothing on a tap of %s', async (label) => {
+  it.each(['Previous preset', 'Next preset'])('does nothing on a tap of %s', async (label) => {
     const { state, button, lcd } = await mountTracks()
 
     button(label).dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -72,20 +73,20 @@ describe('Tracks preset picker', () => {
     expect(lcd()).toBe('Boom Bap')
   })
 
-  it('goes to the next preset after holding ▶ for 0.4 seconds', async () => {
+  it('goes to the next preset after holding Next preset for 0.4 seconds', async () => {
     const { state, button, lcd } = await mountTracks()
 
-    holdFor(button('▶'), 400)
+    holdFor(button('Next preset'), 400)
     await nextTick()
 
     expect(state.value.preset).toBe('House')
     expect(lcd()).toBe('House')
   })
 
-  it('goes to the previous preset after holding ◀ for 0.4 seconds', async () => {
+  it('goes to the previous preset after holding Previous preset for 0.4 seconds', async () => {
     const { state, button, lcd } = await mountTracks()
 
-    holdFor(button('◀'), 400)
+    holdFor(button('Previous preset'), 400)
     await nextTick()
 
     expect(state.value.preset).toBe('Drum & Bass')

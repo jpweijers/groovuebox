@@ -4,6 +4,7 @@ import HardwareSection from '@/components/Hardware/HardwareSection.vue'
 import HardwareEncoder from '@/components/Hardware/HardwareEncoder.vue'
 import HardwareButton from '@/components/Hardware/HardwareButton.vue'
 import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
+import TriangleIcon from '@/components/Hardware/TriangleIcon.vue'
 import { TEMPO } from '@/domain/tempo.ts'
 
 const { state, setBpm, play, stop, resetAllTracks, resetToStartingGroove } = useGroovebox()
@@ -21,7 +22,9 @@ const { state, setBpm, play, stop, resetAllTracks, resetToStartingGroove } = use
     />
     <div class="transport">
       <HardwareButton @click="stop()">■ STOP</HardwareButton>
-      <HardwareButton :active="state.isPlaying" class="play" @click="play()">▶ PLAY</HardwareButton>
+      <HardwareButton :active="state.isPlaying" class="play" @click="play()"
+        ><TriangleIcon direction="right" /> PLAY</HardwareButton
+      >
       <HardwareButton hold @hold="resetAllTracks()">Clear All</HardwareButton>
       <HardwareButton hold @hold="resetToStartingGroove()">Reset</HardwareButton>
     </div>
