@@ -72,3 +72,11 @@ body {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+
+/* No blue flash over what is tapped on Android: the controls light up themselves.
+   The highlight colour is inherited, but set on every element for browsers that don't. */
+*,
+*::before,
+*::after {
+  -webkit-tap-highlight-color: transparent;
+}

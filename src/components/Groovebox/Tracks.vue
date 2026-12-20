@@ -6,9 +6,6 @@ import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
 import TriangleIcon from '@/components/Hardware/TriangleIcon.vue'
 import type { Track } from '@/domain/track.interface.ts'
 
-/** Quicker than Clear All and Reset: switching genres is part of playing, not a do-over. */
-const PRESET_HOLD_MS = 400
-
 const {
   state,
   selectedTrack,
@@ -34,21 +31,11 @@ function isBacklit(track: Track): boolean {
 <template>
   <HardwareSection class="tracks" title="Tracks">
     <div class="preset">
-      <HardwareButton
-        class="preset__arrow"
-        aria-label="Previous preset"
-        hold
-        :hold-ms="PRESET_HOLD_MS"
-        @hold="previousPreset()"
+      <HardwareButton class="preset__arrow" aria-label="Previous preset" @click="previousPreset()"
         ><TriangleIcon direction="left"
       /></HardwareButton>
       <HardwareLCD class="preset__name">{{ state.preset }}</HardwareLCD>
-      <HardwareButton
-        class="preset__arrow"
-        aria-label="Next preset"
-        hold
-        :hold-ms="PRESET_HOLD_MS"
-        @hold="nextPreset()"
+      <HardwareButton class="preset__arrow" aria-label="Next preset" @click="nextPreset()"
         ><TriangleIcon direction="right"
       /></HardwareButton>
     </div>
