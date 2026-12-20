@@ -9,6 +9,8 @@ export const ATTACK_SECONDS = 0.002
 /** The filter's Q, in dB, which is what a Web Audio lowpass filter takes. */
 export const FILTER_Q = 0.7
 const RELEASE_SECONDS = 0.005
+/** Added to the delay's tail before it's skipped, for the send's glide down to 0. */
+export const DELAY_SKIP_MARGIN_SECONDS = 0.1
 
 /** Moves to a new value quickly, but gradually enough not to click. */
 export function glide(parameter: AudioParam, value: number, now: number): void {
@@ -70,6 +72,9 @@ export class TrackChannel {
   private readonly applied: Partial<TrackParameters> = {}
   private distorting = false
   private crushing = false
+  private echoing = false
+  /** Pending while the send is at 0 but the echoes are still ringing out. */
+  private delaySkipTimer: ReturnType<typeof setTimeout> | null = null
   private tempo = 0
 
   constructor(
@@ -117,11 +122,8 @@ export class TrackChannel {
     this.panner.connect(this.preReverbMix)
 
     // Delay
+    // The loop from `delaySend` on is only wired in while the delay is in use, see `routeDelay()`
     this.panner.connect(this.delaySend)
-    this.delaySend.connect(this.delay)
-    this.delay.connect(this.preReverbMix)
-    this.delay.connect(this.delayFeedback)
-    this.delayFeedback.connect(this.delay)
 
     this.preReverbMix.connect(this.mute)
     this.mute.connect(output)
@@ -183,6 +185,7 @@ export class TrackChannel {
    */
   remove(): void {
     this.voice?.release(this.context.currentTime)
+    this.cancelDelaySkip()
 
     // The crusher would otherwise keep running for as long as the context does
     this.bitcrusher.port.postMessage('stop')
@@ -232,9 +235,23 @@ export class TrackChannel {
       this.distorting = value > 0
       this.route()
     },
-    delay: (value) => this.glide(this.delaySend.gain, value),
-    delayFeedback: (value) => this.glide(this.delayFeedback.gain, value),
-    delayDivision: (value) => this.glide(this.delay.delayTime, delaySeconds(value, this.tempo)),
+    delay: (value) => {
+      this.glide(this.delaySend.gain, value)
+      if (value > 0) {
+        this.cancelDelaySkip()
+        this.routeDelay(true)
+      } else if (this.echoing) {
+        this.skipDelayAfterTail()
+      }
+    },
+    delayFeedback: (value) => {
+      this.glide(this.delayFeedback.gain, value)
+      if (this.delaySkipTimer) this.skipDelayAfterTail()
+    },
+    delayDivision: (value) => {
+      this.glide(this.delay.delayTime, delaySeconds(value, this.tempo))
+      if (this.delaySkipTimer) this.skipDelayAfterTail()
+    },
     bitDepth: (value) => {
       this.glide(this.bitcrusher.parameters.get('bitDepth')!, value)
       this.routeCrusher()
@@ -278,9 +295,63 @@ export class TrackChannel {
     for (let i = 1; i < chain.length; i++) chain[i - 1]!.connect(chain[i]!)
   }
 
+  /**
+   * Skips the delay once its echoes have died away, waiting from now. Called again when the tail
+   * gets longer or shorter, which errs on the long side, so it never cuts a tail off.
+   */
+  private skipDelayAfterTail(): void {
+    this.cancelDelaySkip()
+
+    const feedback = this.applied.delayFeedback ?? TRACK_PARAMETERS.delayFeedback.default
+    const division = this.applied.delayDivision ?? TRACK_PARAMETERS.delayDivision.default
+    const wait =
+      delayTailSeconds(feedback, delaySeconds(division, this.tempo)) + DELAY_SKIP_MARGIN_SECONDS
+
+    this.delaySkipTimer = setTimeout(() => {
+      this.delaySkipTimer = null
+      this.routeDelay(false)
+    }, wait * 1000)
+  }
+
+  private cancelDelaySkip(): void {
+    if (!this.delaySkipTimer) return
+    clearTimeout(this.delaySkipTimer)
+    this.delaySkipTimer = null
+  }
+
+  /**
+   * Wires the delay's loop in or out. Skipped, the loop is fully disconnected: a connected loop
+   * keeps being processed even when it only carries silence.
+   */
+  private routeDelay(echoing: boolean): void {
+    if (echoing === this.echoing) return
+    this.echoing = echoing
+
+    this.delaySend.disconnect()
+    this.delay.disconnect()
+    this.delayFeedback.disconnect()
+    if (!echoing) return
+
+    this.delaySend.connect(this.delay)
+    this.delay.connect(this.preReverbMix)
+    this.delay.connect(this.delayFeedback)
+    this.delayFeedback.connect(this.delay)
+  }
+
   private glide(parameter: AudioParam, value: number): void {
     glide(parameter, value, this.context.currentTime)
   }
+}
+
+/**
+ * How long an echo tail takes to fall below -60 dB after the send stops: each repeat is `feedback`
+ * times the one before, and the first repeat comes one delay time after the last sound sent.
+ * Without feedback that is just the one repeat.
+ */
+export function delayTailSeconds(feedback: number, delaySeconds: number): number {
+  // -log10(0) is Infinity, so feedback 0 needs no special case
+  const repeats = 3 / -Math.log10(feedback)
+  return (repeats + 1) * delaySeconds
 }
 
 function delaySeconds(division: TimeDivision, tempo: number): number {

@@ -10,6 +10,7 @@ import {
   installFakeWebAudio,
   isHeard,
 } from './fakeWebAudio'
+import { DELAY_SKIP_MARGIN_SECONDS, delayTailSeconds } from '@/audio/TrackChannel.ts'
 
 type Engine = (typeof import('@/audio/AudioEngine.ts'))['audioEngine']
 
@@ -609,7 +610,8 @@ async function openKick() {
     })
     return context.sources[context.sources.length - 1]!
   }
-  return { context, master, change, drive, hit }
+  const remove = () => audioEngine.update({ ...state, tracks: [], soloedTrackIds: [] })
+  return { context, master, change, drive, hit, remove }
 }
 
 describe('skipping the distortion', () => {
@@ -635,6 +637,102 @@ describe('skipping the distortion', () => {
     drive(0)
     expect(reaches(source, distortion)).toBe(false)
     expect(reaches(source, master)).toBe(true)
+  })
+})
+
+describe('skipping the delay', () => {
+  const send = (amount: number) => ({ delay: amount })
+
+  it('leaves the delay out of the path at send 0', async () => {
+    const { context, master, hit } = await openKick()
+    const source = hit()
+
+    expect(context.delays).toHaveLength(1)
+    expect(reaches(source, context.delays[0]!)).toBe(false)
+    expect(reaches(source, master)).toBe(true)
+  })
+
+  it('plays through the delay with a send, with the feedback loop closed', async () => {
+    const { context, master, change, hit } = await openKick()
+    const delay = context.delays[0]!
+    const source = hit()
+
+    change(send(0.4))
+    expect(reaches(source, delay)).toBe(true)
+    expect(reaches(delay, master)).toBe(true)
+    expect(reaches(delay.feedback, delay)).toBe(true)
+    expect(reaches(delay, delay.feedback)).toBe(true)
+  })
+
+  describe('when the send goes back to 0', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    /** The default kick: feedback 0.35, a quarter note at the default tempo. */
+    async function openEchoingKick() {
+      const kick = await openKick()
+      const delay = kick.context.delays[0]!
+      kick.change(send(0.4))
+      const wait = () =>
+        (delayTailSeconds(delay.feedback.gain.value, delay.delayTime.value) +
+          DELAY_SKIP_MARGIN_SECONDS) *
+        1000
+      return { ...kick, delay, wait }
+    }
+
+    it('keeps the delay connected until its tail has rung out, then skips it', async () => {
+      const { master, change, hit, delay, wait } = await openEchoingKick()
+      const source = hit()
+      change(send(0))
+      const ms = wait()
+
+      vi.advanceTimersByTime(ms - 1)
+      expect(reaches(source, delay)).toBe(true)
+      expect(reaches(delay, master)).toBe(true)
+
+      vi.advanceTimersByTime(1)
+      expect(reaches(source, delay)).toBe(false)
+      expect(reaches(delay, master)).toBe(false)
+      expect(reaches(delay, delay.feedback)).toBe(false)
+      expect(reaches(delay.feedback, delay)).toBe(false)
+      expect(reaches(source, master)).toBe(true)
+    })
+
+    it('waits again from now when the feedback goes up during the wait', async () => {
+      const { change, hit, delay, wait } = await openEchoingKick()
+      const source = hit()
+      change(send(0))
+      const oldWait = wait()
+
+      vi.advanceTimersByTime(oldWait / 2)
+      change({ delayFeedback: 0.9 })
+      vi.advanceTimersByTime(oldWait)
+      expect(reaches(source, delay)).toBe(true)
+
+      vi.advanceTimersByTime(wait())
+      expect(reaches(source, delay)).toBe(false)
+    })
+
+    it('stays connected when the send is turned up during the wait', async () => {
+      const { change, hit, delay, wait } = await openEchoingKick()
+      const source = hit()
+      change(send(0))
+
+      vi.advanceTimersByTime(wait() / 2)
+      change(send(0.2))
+      vi.advanceTimersByTime(wait() * 2)
+      expect(reaches(source, delay)).toBe(true)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('leaves no timer behind when the track is removed during the wait', async () => {
+      const { change, remove } = await openEchoingKick()
+      change(send(0))
+      expect(vi.getTimerCount()).toBe(1)
+
+      remove()
+      expect(vi.getTimerCount()).toBe(0)
+    })
   })
 })
 

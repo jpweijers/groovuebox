@@ -127,6 +127,7 @@ describe('opening a saved groovebox', () => {
         Object.assign(saved.tracks[0]!, {
           bitDepth: 4,
           sampleRateReduction: 8,
+          delay: 0.3,
           delayDivision: '1/4',
           delayFeedback: 0.6,
         })
@@ -187,7 +188,9 @@ describe('while playing', () => {
     groovebox = await openWith(savedGroovebox())
     await groovebox.play()
 
-    groovebox.setTrackParameter(groovebox.state.value.tracks[0]!.id, 'delayFeedback', 1)
+    const { id } = groovebox.state.value.tracks[0]!
+    groovebox.setTrackParameter(id, 'delay', 0.3)
+    groovebox.setTrackParameter(id, 'delayFeedback', 1)
 
     expect(FakeAudioContext.current.delays[0]!.feedback.gain.value).toBeLessThan(1)
   })

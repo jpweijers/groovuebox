@@ -31,9 +31,12 @@ export class FakeParam {
 
 export class FakeNode {
   readonly outputs: FakeNode[] = []
+  /** Everything this node was ever connected to, also after a `disconnect()`. */
+  readonly everConnected: FakeNode[] = []
   constructor(readonly kind: string) {}
   connect(target: FakeNode) {
     this.outputs.push(target)
+    this.everConnected.push(target)
   }
   disconnect() {
     this.outputs.length = 0
@@ -55,10 +58,16 @@ export function isHeard(node: FakeNode, visited = new Set<FakeNode>()): boolean 
 
 export class FakeDelay extends FakeNode {
   readonly delayTime = new FakeParam()
+  constructor(
+    kind: string,
+    readonly maxDelayTime: number,
+  ) {
+    super(kind)
+  }
 
-  /** The gain that feeds the delay back into itself. */
+  /** The gain that feeds the delay back into itself. Found even while the loop is skipped. */
   get feedback(): FakeGain {
-    return this.outputs.find((node) => node.outputs.includes(this)) as FakeGain
+    return this.everConnected.find((node) => node.everConnected.includes(this)) as FakeGain
   }
 }
 
@@ -144,9 +153,9 @@ export class FakeAudioContext {
   readonly gains: FakeGain[] = []
   readonly analysers: FakeAnalyser[] = []
   readonly allDelays: FakeDelay[] = []
-  /** The echoes of the tracks: the delays that feed back into themselves. */
+  /** The echoes of the tracks, which hold up to 4 s, unlike the 6 ms lookahead. Skipped or not. */
   get delays(): FakeDelay[] {
-    return this.allDelays.filter((delay) => delay.feedback)
+    return this.allDelays.filter((delay) => delay.maxDelayTime >= 1)
   }
   readonly convolvers: FakeConvolver[] = []
   /** One per channel, always on its path to the speakers. */
@@ -206,8 +215,8 @@ export class FakeAudioContext {
     this.convolvers.push(convolver)
     return convolver
   }
-  createDelay() {
-    const delay = new FakeDelay('delay')
+  createDelay(maxDelayTime: number) {
+    const delay = new FakeDelay('delay', maxDelayTime)
     this.allDelays.push(delay)
     return delay
   }
