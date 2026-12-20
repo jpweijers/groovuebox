@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FakeParam } from './fakeWebAudio'
+import { FakeAudioContext, FakeParam } from './fakeWebAudio'
 
 describe('FakeParam', () => {
   it('records scheduled events and keeps the last value', () => {
@@ -26,5 +26,20 @@ describe('FakeParam', () => {
     param.cancelScheduledValues(2)
 
     expect(param.events.map((event) => event.time)).toEqual([1])
+  })
+})
+
+describe('FakeAudioContext convolvers', () => {
+  it('createConvolver returns a node with a buffer and records it in convolvers', () => {
+    const context = new FakeAudioContext()
+    expect(context.convolvers).toEqual([])
+
+    const convolver = context.createConvolver()
+    expect(convolver.buffer).toBeNull()
+    convolver.buffer = {}
+
+    expect(context.convolvers).toEqual([convolver])
+    expect(context.createConvolver()).not.toBe(convolver)
+    expect(context.convolvers).toHaveLength(2)
   })
 })

@@ -5,6 +5,7 @@ import { makeupGainDb, toDb, toLinear } from '@/audio/compression.ts'
 import {
   FakeAudioContext,
   FakeGain,
+  type FakeNode,
   FakeOfflineAudioContext,
   installFakeWebAudio,
   isHeard,
@@ -440,5 +441,126 @@ describe('the audio session', () => {
 
     expect(await engine.start()).toBe(true)
     expect(engine.isRunning).toBe(true)
+  })
+})
+
+describe('the shared reverb', () => {
+  /** Starts the engine with the first `count` tracks of the starting groove. */
+  async function openWithTracks(count: number) {
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const state = createGroovebox()
+    // A send at 0 lets nothing through either, which would hide what mute and solo do
+    for (const track of state.tracks) track.reverb = 0.5
+    const update = (tracks = state.tracks.slice(0, count), soloedTrackIds: string[] = []) =>
+      audioEngine.update({ ...state, tracks, soloedTrackIds })
+    update()
+    await audioEngine.start()
+
+    const context = FakeAudioContext.current
+    const master = context.gains.find((gain) => gain.outputs.includes(context.compressor))!
+    return { context, master, update, tracks: state.tracks }
+  }
+
+  /** The gains that send into this convolver: one reverb send per channel. */
+  function sendsInto(context: FakeAudioContext, convolver: FakeNode) {
+    return context.gains.filter((gain) => gain.outputs.includes(convolver))
+  }
+
+  /** Whether a path of connections leads from `from` to `target`. */
+  function reaches(from: FakeNode, target: FakeNode, visited = new Set<FakeNode>()): boolean {
+    if (from === target) return true
+    if (visited.has(from)) return false
+    visited.add(from)
+    return from.outputs.some((output) => reaches(output, target, visited))
+  }
+
+  /** Whether sound from `from` gets to `target`: not through a gain that is at 0, like `isHeard`. */
+  function feeds(from: FakeNode, target: FakeNode, visited = new Set<FakeNode>()): boolean {
+    if (from === target) return true
+    if (visited.has(from) || (from instanceof FakeGain && from.gain.value === 0)) return false
+    visited.add(from)
+    return from.outputs.some((output) => feeds(output, target, visited))
+  }
+
+  it('is one convolver with one track', async () => {
+    const { context } = await openWithTracks(1)
+
+    expect(context.crushers).toHaveLength(1)
+    expect(context.convolvers).toHaveLength(1)
+  })
+
+  it('is one convolver with several tracks', async () => {
+    const { context } = await openWithTracks(4)
+
+    expect(context.crushers).toHaveLength(4)
+    expect(context.convolvers).toHaveLength(1)
+  })
+
+  it('plays the impulse into master', async () => {
+    const { context, master } = await openWithTracks(2)
+    const [reverb] = context.convolvers
+
+    expect(reverb!.buffer).toBeTruthy()
+    expect(reverb!.outputs).toEqual([master])
+  })
+
+  it('is fed by the reverb send of every channel', async () => {
+    const { context } = await openWithTracks(3)
+    const reverb = context.convolvers[0]!
+    const sends = sendsInto(context, reverb)
+
+    expect(sends).toHaveLength(3)
+    for (const crusher of context.crushers) {
+      expect(sends.some((send) => reaches(crusher, send))).toBe(true)
+    }
+  })
+
+  it('stays connected to master when a track is removed, and the others still feed it', async () => {
+    const { context, master, update, tracks } = await openWithTracks(3)
+    const reverb = context.convolvers[0]!
+    const [removed, ...remaining] = context.crushers
+
+    update(tracks.slice(1, 3))
+
+    expect(context.convolvers).toHaveLength(1)
+    expect(reverb.outputs).toEqual([master])
+    expect(reaches(removed!, reverb)).toBe(false)
+    expect(sendsInto(context, reverb)).toHaveLength(2)
+    for (const crusher of remaining) expect(reaches(crusher, reverb)).toBe(true)
+  })
+
+  it('gets nothing from a muted track, and gets it again once the track is unmuted', async () => {
+    const { context, update, tracks } = await openWithTracks(3)
+    const reverb = context.convolvers[0]!
+    const [kick, snare, hat] = context.crushers
+
+    tracks[0]!.muted = true
+    update()
+
+    expect(feeds(kick!, reverb)).toBe(false)
+    expect(feeds(snare!, reverb)).toBe(true)
+    expect(feeds(hat!, reverb)).toBe(true)
+
+    tracks[0]!.muted = false
+    update()
+
+    expect(feeds(kick!, reverb)).toBe(true)
+  })
+
+  it('gets nothing from the tracks that are not soloed', async () => {
+    const { context, update, tracks } = await openWithTracks(3)
+    const reverb = context.convolvers[0]!
+    const [kick, snare, hat] = context.crushers
+
+    update(undefined, [tracks[1]!.id])
+
+    expect(feeds(kick!, reverb)).toBe(false)
+    expect(feeds(snare!, reverb)).toBe(true)
+    expect(feeds(hat!, reverb)).toBe(false)
+
+    update()
+
+    expect(context.crushers.every((crusher) => feeds(crusher, reverb))).toBe(true)
   })
 })

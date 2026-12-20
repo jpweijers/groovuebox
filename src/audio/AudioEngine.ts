@@ -43,7 +43,8 @@ interface Output {
   makeup: GainNode
   beforeAnalyser: AnalyserNode
   afterAnalyser: AnalyserNode
-  reverbImpulse: AudioBuffer
+  /** The one reverb all tracks send into. Its output goes into `master`. */
+  reverb: ConvolverNode
 }
 
 class AudioEngine {
@@ -166,6 +167,11 @@ class AudioEngine {
       lookahead.connect(beforeAnalyser)
       makeup.connect(afterAnalyser)
 
+      // One convolver for all tracks: one per track is too much work for slower phones
+      const reverb = context.createConvolver()
+      reverb.buffer = createReverbImpulse(context)
+      reverb.connect(master)
+
       this.output = {
         context,
         master,
@@ -173,7 +179,7 @@ class AudioEngine {
         makeup,
         beforeAnalyser,
         afterAnalyser,
-        reverbImpulse: createReverbImpulse(context),
+        reverb,
       }
     }
 
@@ -203,7 +209,7 @@ class AudioEngine {
   }
 
   private updateChannels(
-    { context, master, reverbImpulse }: Output,
+    { context, master, reverb }: Output,
     { tracks, tempo, soloedTrackIds }: AudibleState,
   ): void {
     const trackIds = new Set(tracks.map((track) => track.id))
@@ -223,7 +229,7 @@ class AudioEngine {
       if (!channel) {
         if (!sample) continue
 
-        channel = new TrackChannel(context, sample, reverbImpulse, master)
+        channel = new TrackChannel(context, sample, reverb, master)
         this.channels.set(track.id, channel)
       } else if (sample) {
         // Until the new sample is there, the track keeps playing its old one

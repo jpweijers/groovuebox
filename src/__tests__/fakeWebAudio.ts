@@ -62,6 +62,10 @@ export class FakeDelay extends FakeNode {
   }
 }
 
+export class FakeConvolver extends FakeNode {
+  buffer: unknown = null
+}
+
 export class FakeSource extends FakeNode {
   readonly playbackRate = new FakeParam(1)
   private played: unknown = null
@@ -139,6 +143,7 @@ export class FakeAudioContext {
   get delays(): FakeDelay[] {
     return this.allDelays.filter((delay) => delay.feedback)
   }
+  readonly convolvers: FakeConvolver[] = []
   readonly sources: FakeSource[] = []
   compressor!: FakeCompressor
   workletLoaded = false
@@ -185,7 +190,9 @@ export class FakeAudioContext {
     return new FakeNode('distortion')
   }
   createConvolver() {
-    return new FakeNode('reverb')
+    const convolver = new FakeConvolver('reverb')
+    this.convolvers.push(convolver)
+    return convolver
   }
   createDelay() {
     const delay = new FakeDelay('delay')

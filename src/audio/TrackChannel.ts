@@ -48,7 +48,7 @@ export class Voice {
   }
 }
 
-/** The effects chain a track plays through, from crusher to mute. */
+/** The effects chain a track plays through, from crusher to mute, and its send into the shared reverb. */
 export class TrackChannel {
   /** The most recent hit. A track plays one at a time. */
   voice: Voice | null = null
@@ -63,7 +63,6 @@ export class TrackChannel {
   private readonly delayFeedback: GainNode
   private readonly preReverbMix: GainNode
   private readonly reverbSend: GainNode
-  private readonly reverb: ConvolverNode
   private readonly mute: GainNode
 
   private readonly applied: Partial<TrackParameters> = {}
@@ -73,7 +72,8 @@ export class TrackChannel {
     private readonly context: AudioContext,
     /** What the next hit plays. Changing it leaves the effects and a sounding hit alone. */
     public sample: AudioBuffer,
-    reverbImpulse: AudioBuffer,
+    /** The shared reverb. The channel only sends into it, and never disconnects it. */
+    reverb: AudioNode,
     output: AudioNode,
   ) {
     this.bitcrusher = new AudioWorkletNode(context, 'bitcrusher', {
@@ -102,8 +102,6 @@ export class TrackChannel {
     this.preReverbMix = context.createGain()
     this.reverbSend = context.createGain()
     this.reverbSend.gain.value = TRACK_PARAMETERS.reverb.default
-    this.reverb = context.createConvolver()
-    this.reverb.buffer = reverbImpulse
 
     this.mute = context.createGain()
 
@@ -120,13 +118,12 @@ export class TrackChannel {
     this.delay.connect(this.delayFeedback)
     this.delayFeedback.connect(this.delay)
 
-    // Reverb
     this.preReverbMix.connect(this.mute)
-    this.preReverbMix.connect(this.reverbSend)
-    this.reverbSend.connect(this.reverb)
-    this.reverb.connect(this.mute)
-
     this.mute.connect(output)
+
+    // Reverb: after mute, so that muting also stops what the track sends into it
+    this.mute.connect(this.reverbSend)
+    this.reverbSend.connect(reverb)
   }
 
   /** Brings the channel in line with the track. Only touches what changed since the last time. */
@@ -175,7 +172,10 @@ export class TrackChannel {
     return this.voice
   }
 
-  /** Silences the channel for good, including echoes and reverb. */
+  /**
+   * Silences the channel for good, including its echoes and its send into the shared reverb.
+   * What it already sent into the reverb rings out.
+   */
   remove(): void {
     this.voice?.release(this.context.currentTime)
 
@@ -193,7 +193,6 @@ export class TrackChannel {
       this.delayFeedback,
       this.preReverbMix,
       this.reverbSend,
-      this.reverb,
       this.mute,
     ]) {
       node.disconnect()
