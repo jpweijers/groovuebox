@@ -228,6 +228,90 @@ describe('while playing', () => {
     expect(gain.gain.value).toBe(0.5)
     expect(short!.stoppedAt).toBeCloseTo(short!.startedAt! + 0.5)
   })
+
+  describe('when the app goes off and on screen', () => {
+    let visibility: DocumentVisibilityState
+
+    beforeEach(async () => {
+      visibility = 'visible'
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+      groovebox = await openWith(
+        savedGroovebox(({ tracks }) => {
+          tracks[0]!.steps[0]!.active = true
+        }),
+      )
+      await groovebox.play()
+      listen(0.1)
+    })
+
+    afterEach(() => vi.restoreAllMocks())
+
+    function becomes(state: DocumentVisibilityState) {
+      visibility = state
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+
+    /** Lets the clock run, so that hits become due and are heard. */
+    function listen(seconds: number) {
+      const context = FakeAudioContext.current
+      for (let elapsed = 0; elapsed < seconds; elapsed += 0.025) {
+        context.currentTime += 0.025
+        vi.advanceTimersByTime(25)
+      }
+    }
+
+    it('stops playing when iOS paused the audio, so that the next tap on Play wakes it', () => {
+      expect(groovebox!.state.value.currentHits).not.toEqual({})
+      FakeAudioContext.current.state = 'interrupted'
+
+      becomes('visible')
+
+      expect(groovebox!.state.value.isPlaying).toBe(false)
+      expect(groovebox!.state.value.currentHits).toEqual({})
+    })
+
+    it('keeps playing when it comes back on screen and the audio still runs', () => {
+      becomes('visible')
+
+      expect(groovebox!.state.value.isPlaying).toBe(true)
+    })
+
+    it('stops playing when the app goes off screen, because iOS slows the timer down there', () => {
+      expect(groovebox!.state.value.currentHits).not.toEqual({})
+
+      becomes('hidden')
+
+      expect(groovebox!.state.value.isPlaying).toBe(false)
+      expect(groovebox!.state.value.currentHits).toEqual({})
+    })
+
+    it('changes nothing when the app goes off screen while stopped', () => {
+      groovebox!.stop()
+      const before = JSON.stringify(groovebox!.state.value)
+      const stop = vi.spyOn(FakeAudioContext.current, 'close')
+
+      becomes('hidden')
+
+      expect(JSON.stringify(groovebox!.state.value)).toBe(before)
+      expect(groovebox!.state.value.isPlaying).toBe(false)
+      expect(stop).not.toHaveBeenCalled()
+    })
+
+    it('plays again after one tap on Play', async () => {
+      FakeAudioContext.current.state = 'interrupted'
+      becomes('visible')
+      const context = FakeAudioContext.current
+      const heardBefore = context.sources.length
+
+      await groovebox!.play()
+      listen(0.1)
+
+      expect(context.state).toBe('running')
+      expect(groovebox!.state.value.isPlaying).toBe(true)
+      expect(context.sources.length).toBeGreaterThan(heardBefore)
+      expect(groovebox!.state.value.currentHits).not.toEqual({})
+    })
+  })
 })
 
 describe('Clear All', () => {

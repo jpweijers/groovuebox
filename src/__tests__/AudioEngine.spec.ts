@@ -384,3 +384,61 @@ describe('releasing a decaying hit', () => {
     expect(source.stoppedAt).toBe(1.125)
   })
 })
+
+describe('waking the context', () => {
+  function startWithState(state: string) {
+    class Paused extends FakeAudioContext {
+      override state = state
+    }
+    vi.stubGlobal('AudioContext', Paused)
+  }
+
+  it.each(['interrupted', 'suspended'])('resumes a %s context when starting', async (state) => {
+    startWithState(state)
+    const engine = await openEngine()
+
+    await engine.start()
+
+    expect(FakeAudioContext.instances[0]!.state).toBe('running')
+    expect(engine.isRunning).toBe(true)
+  })
+
+  it('is not running before start, and follows the context after', async () => {
+    const engine = await openEngine()
+    expect(engine.isRunning).toBe(false)
+
+    await engine.start()
+    expect(engine.isRunning).toBe(true)
+
+    FakeAudioContext.instances[0]!.state = 'interrupted'
+    expect(engine.isRunning).toBe(false)
+  })
+})
+
+describe('the audio session', () => {
+  it('is set to playback before the AudioContext is created, so the silent switch does not mute it', async () => {
+    const audioSession = { type: 'auto' }
+    vi.stubGlobal('navigator', { ...navigator, audioSession })
+    const typeAtCreation: string[] = []
+    class Recording extends FakeAudioContext {
+      constructor() {
+        super()
+        typeAtCreation.push(audioSession.type)
+      }
+    }
+    vi.stubGlobal('AudioContext', Recording)
+    const engine = await openEngine()
+
+    await engine.start()
+
+    expect(typeAtCreation).toEqual(['playback'])
+  })
+
+  it('is left alone where the browser has none', async () => {
+    expect('audioSession' in navigator).toBe(false)
+    const engine = await openEngine()
+
+    expect(await engine.start()).toBe(true)
+    expect(engine.isRunning).toBe(true)
+  })
+})

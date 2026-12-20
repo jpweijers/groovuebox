@@ -71,12 +71,18 @@ class AudioEngine {
     this.updateChannels(this.output, state)
   }
 
+  /** Whether sound can come out. False before the first `start`, and when the browser paused the context. */
+  get isRunning(): boolean {
+    return this.output?.context.state === 'running'
+  }
+
   /** Gets ready to play. Returns false if `stop` was called before it was ready. */
   async start(): Promise<boolean> {
     const attempt = ++this.startAttempt
     const { context } = this.getOutput()
 
-    if (context.state === 'suspended') await context.resume()
+    // WebKit sets 'interrupted' (not 'suspended') when the app comes back from the background
+    if (context.state !== 'running') await context.resume()
     this.failedSamples.clear()
     await this.load(context)
 
@@ -140,6 +146,8 @@ class AudioEngine {
 
   private getOutput(): Output {
     if (!this.output) {
+      // iOS puts Web Audio in the "ambient" category by default, which the silent switch mutes
+      if (navigator.audioSession) navigator.audioSession.type = 'playback'
       const context = new AudioContext()
       const master = context.createGain()
       const compressor = context.createDynamicsCompressor()

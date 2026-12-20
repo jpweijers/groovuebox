@@ -153,7 +153,9 @@ export class FakeAudioContext {
     FakeAudioContext.instances.push(this)
   }
 
-  async resume() {}
+  async resume() {
+    this.state = 'running'
+  }
   async close() {
     this.state = 'closed'
   }

@@ -79,6 +79,15 @@ watch(
   { deep: true, immediate: true, flush: 'sync' },
 )
 
+// In the background iOS keeps the audio running but slows the scheduler's timer down, so it plays
+// one hit per tick: stop when the app goes off screen. iOS also pauses the audio and often only
+// lets it resume during a tap: stopping when it comes back means the next tap on Play wakes it.
+document.addEventListener('visibilitychange', () => {
+  if (!runtimeState.value.isPlaying) return
+
+  if (document.visibilityState === 'hidden' || !audioEngine.isRunning) useGroovebox().stop()
+})
+
 export function useGroovebox() {
   function selectTrack(index: number) {
     persistedState.value.selectedTrack = index

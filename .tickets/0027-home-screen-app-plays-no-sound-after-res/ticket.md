@@ -1,7 +1,7 @@
 ---
 id: 27
 title: Home-screen app plays no sound after resuming or on silent
-status: spec'd
+status: done
 created: 2026-12-20
 updated: 2026-12-20
 ---
