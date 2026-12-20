@@ -6,4 +6,6 @@
 
 **Preset**: a complete groove built into the code: tempo, steps per track and optional sound parameters, matched to tracks by track type. The first preset in `PRESETS` is the starting groove. Reset goes back to the current preset, which the state keeps by name. Defined in `src/domain/presets.ts`.
 
+**Sample library**: loads each sample once, without an AudioContext, and remembers which samples failed to load until the next Play. The engine plays from it and the display draws from it. Defined in `src/audio/SampleLibrary.ts`.
+
 **Track type**: what a track is for: kick, snare, closed hat, open hat, perc, bass, chord or FX. Every track has one, and every genre uses the same 8 types in the same order, so T01 is always the kick. The type sets the track's label and choke group. Defined in `src/domain/track-types.ts`.
