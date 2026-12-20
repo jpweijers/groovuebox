@@ -1,7 +1,7 @@
 ---
 id: 31
 title: Cheaper mix display while playing
-status: open
+status: spec'd
 created: 2026-12-20
 updated: 2026-12-20
 ---
