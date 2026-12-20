@@ -6,6 +6,7 @@ import FullscreenButton from '@/components/FullscreenButton.vue'
 const scene = useTemplateRef<HTMLElement>('scene')
 const device = useTemplateRef<HTMLElement>('device')
 const fit = useFitScale(scene, device)
+const version = __APP_VERSION__
 </script>
 
 <template>
@@ -21,7 +22,9 @@ const fit = useFitScale(scene, device)
             <span class="screw screw--bl"></span>
             <span class="screw screw--br"></span>
 
-            <div class="header"><strong>GROOVUEBOX</strong><span>super beatmaker v0.0.1</span></div>
+            <div class="header">
+              <strong>GROOVUEBOX</strong><span>super beatmaker v{{ version }}</span>
+            </div>
 
             <slot />
           </div>
