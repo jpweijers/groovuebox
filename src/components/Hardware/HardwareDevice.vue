@@ -164,7 +164,6 @@ const version = __APP_VERSION__
   inset: 1px;
   pointer-events: none;
   border-radius: inherit;
-  background-blend-mode: normal, soft-light, multiply, normal;
   box-shadow:
     inset 0 1px rgb(255 255 255 / 0.06),
     inset 0 -1px rgb(0 0 0 / 0.22);

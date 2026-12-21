@@ -1,7 +1,7 @@
 ---
 id: 34
 title: "Find what still repaints on Android: own layers and blur"
-status: spec'd
+status: done
 created: 2026-12-21
 updated: 2026-12-21
 ---

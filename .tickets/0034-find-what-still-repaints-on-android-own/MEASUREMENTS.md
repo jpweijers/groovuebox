@@ -22,3 +22,53 @@ Console lines used (reload between sets):
 - Glow: `document.head.insertAdjacentHTML('beforeend', '<style>.led.on { box-shadow: none !important }</style>')`
 - Blend: `document.head.insertAdjacentHTML('beforeend', '<style>.face, .wood { background-blend-mode: normal !important }</style>')`
 - All five: all of the above.
+
+
+## Built in: LCD and step row on their own layers (step 2, `853c812`)
+
+Global page, 8 tracks, one session, in this order: `main`, this build, `main` again. Production
+builds, no Console lines. Columns as in ticket 31's `MEASUREMENTS.md`.
+
+### `main`
+
+| Run | fps | median frame ms | p95 frame ms | frames over 20 ms | long frames (>50 ms) | long frame total ms | long frame script ms |
+|---|---|---|---|---|---|---|---|
+| 1 | 40.3 | 16.7 | 49.9 | 131 | 25 | 2222 | 691 |
+| 2 | 44.8 | 16.7 | 49.8 | 121 | 19 | 1252 | 430 |
+| 3 | 45.5 | 16.7 | 33.6 | 128 | 19 | 1152 | 445 |
+
+### This build
+
+| Run | fps | median frame ms | p95 frame ms | frames over 20 ms | long frames (>50 ms) | long frame total ms | long frame script ms |
+|---|---|---|---|---|---|---|---|
+| 1 | 46.7 | 16.7 | 49.6 | 110 | 20 | 1272 | 509 |
+| 2 | 43.7 | 16.7 | 49.8 | 134 | 19 | 1222 | 600 |
+| 3 | 44.3 | 16.7 | 49.7 | 131 | 23 | 1541 | 607 |
+
+### `main` again
+
+| Run | fps | median frame ms | p95 frame ms | frames over 20 ms | long frames (>50 ms) | long frame total ms | long frame script ms |
+|---|---|---|---|---|---|---|---|
+| 1 | 37.9 | 16.7 | 66.3 | 116 | 24 | 2424 | 728 |
+| 2 | 39.5 | 16.7 | 50.0 | 124 | 25 | 2329 | 754 |
+| 3 | 42.2 | 16.7 | 49.9 | 126 | 21 | 1601 | 598 |
+
+### Middle values (spread in brackets)
+
+| Global page, 8 tracks | fps | long frame total ms | long frame script ms |
+|---|---|---|---|
+| `main` | 44.8 (40.3–45.5) | 1252 (1152–2222) | 445 |
+| This build | 44.3 (43.7–46.7) | 1272 (1222–1541) | 600 |
+| `main` again | 39.5 (37.9–42.2) | 2329 (1601–2424) | 728 |
+
+### Decision: revert the `will-change` lines
+
+The rule (SPEC.md, Decisions): keep them only if this build's middle value beats both `main`
+middle values on fps and on long frame total ms. Against the first `main` it loses on both
+(44.3 vs 44.8 fps, 1272 vs 1252 ms), so they are reverted in step 4. The removal of the unused
+`background-blend-mode` on `.wood::after` (step 1) stays.
+
+- This build looks better than the second `main` (39.5 fps, 2329 ms), but that run came last and
+  the session slowed down towards the end, as in the Console experiments.
+- Built in, the two layers give the same result as from the Console: no gain beyond the spread.
+  Paint of the LCD and the step row is not what holds the page back.

@@ -44,7 +44,7 @@ or revert them based on those numbers.
 
 ## Steps
 
-- [ ] **1.** Remove `background-blend-mode` from `.wood::after` in `HardwareDevice.vue`. (check: `pnpm check` passes)
-- [ ] **2.** Add `will-change: transform` to `.display` in `HardwareLCD.vue` and to `.steps` in `Sequencer.vue`, each with a one-line comment as on `.device::before`. (check: `pnpm check` passes; a screenshot of the global page on the tablet looks the same as on `main`)
-- [ ] **3.** Measure on the tablet, global page, in one session: `main`, this build, `main` again, 3 runs each, and add them to `MEASUREMENTS.md` with a table of middle values and the keep-or-revert decision as defined in Decisions. (check: the 3 sets are in the file and the decision follows the rule)
-- [ ] **4.** If step 3 decided to revert: remove the two `will-change` lines and their comments. If it decided to keep them, mark this step done without a change. (check: `pnpm check` passes; the code matches step 3's decision)
+- [x] **1.** Remove `background-blend-mode` from `.wood::after` in `HardwareDevice.vue`. (check: `pnpm check` passes)
+- [x] **2.** Add `will-change: transform` to `.display` in `HardwareLCD.vue` and to `.steps` in `Sequencer.vue`, each with a one-line comment as on `.device::before`. (check: `pnpm check` passes; a screenshot of the global page on the tablet looks the same as on `main`)
+- [x] **3.** Measure on the tablet, global page, in one session: `main`, this build, `main` again, 3 runs each, and add them to `MEASUREMENTS.md` with a table of middle values and the keep-or-revert decision as defined in Decisions. (check: the 3 sets are in the file and the decision follows the rule)
+- [x] **4.** If step 3 decided to revert: remove the two `will-change` lines and their comments. If it decided to keep them, mark this step done without a change. (check: `pnpm check` passes; the code matches step 3's decision)
