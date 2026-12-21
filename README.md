@@ -1,35 +1,48 @@
-# GrooVue
+# GrooVueBox
 
-This template should help get you started developing with Vue 3 in Vite.
+A groovebox in the browser. Eight tracks, 16 steps, effects per track and a compressor on the mix. Built with Vue 3 and the Web Audio API.
 
-## Recommended IDE Setup
+It's made for a tablet at a party. Anybody can walk up and change the groove. It installs as an app and works offline, so bad party Wi-Fi is not a problem.
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+## Features
 
-## Recommended Browser Setup
+- **8 tracks, 16 steps.** Kick, Snare, Closed Hat, Open Hat, Perc, Bass, Chord and FX. Always in that order. The open hat cuts off the closed hat.
+- **10 presets.** Boom Bap, House, Techno, Trap, Jazz, Blues, Neo Soul, Dancehall, Afro House and Drum & Bass. Each has its own samples, tempo and swing.
+- **Velocity per step.** Drag a step up or down.
+- **Effects per track.** Volume, pan, reverb, pitch, filter, decay, drive, synced delay and a bitcrusher.
+- **Timing per track.** Swing on 8ths or 16ths. Offset pushes a track ahead of or behind the beat.
+- **Compressor** on the mix.
+- **Mute, solo** and a tempo from 40 to 240 BPM.
+- **Saves as you play.** Reload and the groove is still there.
 
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
+## How to play
 
-## Type Support for `.vue` Imports in TS
+- **Tracks** (top left): the arrows switch presets. T01–T08 select a track. Mute and Solo act on the selected track.
+- **Parameters** (middle): a display and four knobs. The buttons below switch pages. The COMP pages set the compressor for the whole mix. The rest act on the selected track.
+- **Global** (top right): tempo, Play and Stop. Hold **Clear All** to empty every track. Hold **Reset** to get the preset back.
+- **Sequencer** (bottom): tap a step to toggle it. Drag it up or down to set its velocity.
 
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
+Drag a knob up or down to turn it. Double-tap it to reset it.
 
-## Customize configuration
+## Party mode
 
-See [Vite Configuration Reference](https://vite.dev/config/).
+At a party the tablet sits on a table and anybody can grab it. To keep the browser out of the way:
 
-## Project Setup
+1. **Add it to the home screen.** On iOS: Share → Add to Home Screen. On Android: the browser menu → Install app. Opened from the home screen, GrooVueBox runs fullscreen, without browser bars. In a browser that supports it, the ⛶ button in the top-right corner also goes fullscreen.
+2. **Open it once with Wi-Fi.** The first visit caches everything, the samples included, so it keeps working when the party Wi-Fi is bad. The screen stays on while GrooVueBox is open.
+3. **Lock the tablet to the app.** On iOS, use Guided Access (Settings → Accessibility → Guided Access, then triple-click the side button). On Android, use screen pinning (Settings → Security → App pinning, then pin the app from the recent apps screen). A web page can't block Android's system back gesture, but screen pinning keeps the app in front.
+
+## Development
+
+You need Node (see `.node-version`) and pnpm. Don't use npm. `npm run check` breaks under npm 12.
+
+### Setup
 
 ```sh
 pnpm install
 ```
 
-### Compile and Hot-Reload for Development
+### Run locally
 
 ```sh
 pnpm dev
@@ -43,19 +56,19 @@ Put the device on the same Wi-Fi, run the line below, open the printed `https://
 pnpm dev:device
 ```
 
-### Type-Check, Compile and Minify for Production
+### Build
 
 ```sh
 pnpm build
 ```
 
-### Run Unit Tests with [Vitest](https://vitest.dev/)
+### Unit tests with [Vitest](https://vitest.dev/)
 
 ```sh
 pnpm test:unit
 ```
 
-### Run All Checks
+### All checks
 
 Runs linting, formatting, type-checking and unit tests. [Lefthook](https://lefthook.dev/) also runs this before every commit; the hook is set up by `pnpm install`.
 
@@ -97,10 +110,8 @@ The device header shows the version the app was built as (`build/app-version.ts`
 - `0.2.0+b88b2b9`: the tag is not in the clone the build ran in.
 - `-dirty` at the end: built with uncommitted changes.
 
-## Party mode
+## License
 
-At a party the tablet sits on a table and anybody can grab it. To keep the browser out of the way:
+The code is [MIT](LICENSE).
 
-1. **Add it to the home screen.** On iOS: Share → Add to Home Screen. On Android: the browser menu → Install app. Opened from the home screen, GrooVueBox runs fullscreen, without browser bars. In a browser that supports it, the ⛶ button in the top-right corner also goes fullscreen.
-2. **Open it once with Wi-Fi.** The first visit caches everything, the samples included, so it keeps working when the party Wi-Fi is bad. The screen stays on while GrooVueBox is open.
-3. **Lock the tablet to the app.** On iOS, use Guided Access (Settings → Accessibility → Guided Access, then triple-click the side button). On Android, use screen pinning (Settings → Security → App pinning, then pin the app from the recent apps screen). A web page can't block Android's system back gesture, but screen pinning keeps the app in front.
+The samples in `public/samples/` are not. They belong to their creators. Don't reuse them.
