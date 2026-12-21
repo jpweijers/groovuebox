@@ -78,6 +78,26 @@ pnpm check
 
 Fix formatting with `pnpm format`.
 
+### Knob benchmark
+
+Compares how much main-thread work two versions do while playing, untouched and while a knob turns. It builds both, then drives headless Chrome with the CPU slowed down: switch to Techno, select track 8 (a long pad, expensive to draw as a waveform), press Play, play untouched, then turn PITCH on Sound I. Runs alternate between the versions, and it prints a table of means and ranges.
+
+```sh
+pnpm bench:knobs                 # main against the working tree
+pnpm bench:knobs v0.2.1 main     # any two git refs; . is the working tree
+pnpm bench:knobs --runs 5 --cpu 6 --seconds 10 --json results.json
+```
+
+It needs Google Chrome or Chromium; set `CHROME` to its path if it isn't found. A desktop doesn't reproduce a phone's stalls one to one: use the numbers to compare versions, and check on the device for the final word.
+
+### Waveform benchmark
+
+Times one waveform run for a short hit and for a long pad, with PITCH changing as while a knob turns:
+
+```sh
+pnpm bench:waveform
+```
+
 ## Deploy
 
 GrooVueBox is hosted on Cloudflare as a Worker with static assets only (no Worker script). Workers Builds, Cloudflare's Git integration, builds and deploys it from this GitHub repository. Every push to `main` deploys to the production `*.workers.dev` URL; other branches get a preview version. `wrangler.jsonc` names the Worker and serves the files in `dist`. The Worker's build settings are:

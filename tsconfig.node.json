@@ -4,11 +4,14 @@
   "include": [
     "vite.config.*",
     "build/**/*",
+    "bench/**/*",
     "vitest.config.*",
     "cypress.config.*",
     "playwright.config.*",
     "eslint.config.*"
   ],
+  // Run by Vitest, with the app's imports: type-checked in tsconfig.vitest.json
+  "exclude": ["bench/**/*.bench.ts"],
   "compilerOptions": {
     // Most tools use transpilation instead of Node.js's native type-stripping.
     // Bundler mode provides a smoother developer experience.

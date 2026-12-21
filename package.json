@@ -18,7 +18,9 @@
     "format:check": "oxfmt --check",
     "check": "run-p --print-label lint format:check type-check \"test:unit --run\"",
     "prepare": "lefthook install",
-    "generate-pwa-assets": "pwa-assets-generator"
+    "generate-pwa-assets": "pwa-assets-generator",
+    "bench:knobs": "node bench/knob-turning.ts",
+    "bench:waveform": "vitest bench --run bench/waveform.bench.ts"
   },
   "dependencies": {
     "@vueuse/core": "^14.4.0",
