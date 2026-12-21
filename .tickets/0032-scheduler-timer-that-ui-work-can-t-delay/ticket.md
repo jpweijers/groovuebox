@@ -1,9 +1,9 @@
 ---
 id: 32
 title: Scheduler timer that UI work can't delay
-status: open
+status: spec'd
 created: 2026-12-20
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 `SequenceScheduler` (`src/audio/SequenceScheduler.ts`) runs `schedule()` from a `setInterval` of 25 ms (`SCHEDULER_INTERVAL_MS`) on the main thread and schedules hits up to 100 ms ahead (`AUDIO_LOOKAHEAD_SECONDS`). Any main-thread stall longer than about 100 ms — rendering, garbage collection, a slow frame on Android — makes hits late or squeezes them together. Browsers also throttle main-thread timers in some situations.
 
