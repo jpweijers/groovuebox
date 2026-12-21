@@ -1,7 +1,7 @@
 ---
 id: 39
 title: Turning a knob on a long sample stalls on the waveform
-status: spec'd
+status: done
 created: 2026-12-21
 updated: 2026-12-21
 ---
@@ -33,3 +33,20 @@ Turning a knob while a long sample is selected keeps the main thread almost full
 **Not in this ticket:**
 - The `state` refactor and re-renders (ticket 34).
 - The drive change replacing the curve and calling `route()`, and the AudioContext's `latencyHint` (ticket 37).
+
+## Measured (step 4)
+
+`pnpm bench:knobs main .` with `main` at `19f95d0` and the working tree at `6aba4cc`: Mac, CPU slowed 6×, Techno track 8, turning PITCH, 5 runs each of 10 s per phase.
+
+| per second, mean (range) | main, untouched | working tree, untouched | main, turning | working tree, turning |
+|---|---|---|---|---|
+| fps | 60.0 | 60.0 (60.0–60.1) | 21.9 (20.9–22.7) | 60.0 (59.9–60.2) |
+| script ms/s | 5.9 (4.0–8.1) | 5.3 (4.5–6.8) | 618.0 (604.3–631.9) | 45.1 (41.0–48.2) |
+| layout + style ms/s | 15.1 (13.8–16.5) | 14.3 (12.5–16.8) | 69.2 (66.4–70.7) | 78.8 (72.6–84.9) |
+| all main-thread tasks ms/s | 93 (80–107) | 87 (77–97) | 966 (958–973) | 463 (423–512) |
+| long tasks /s | 0.00 | 0.00 | 4.08 (2.60–4.60) | 0.00 |
+| long task ms/s | 0.0 | 0.0 | 219.8 (134.3–247.6) | 0.0 |
+| localStorage writes /s | 0.0 | 0.0 | 0.0 | 0.0 |
+| pointer moves /s | 0 | 0 | 28 (28–29) | 66 (63–68) |
+
+While turning, script went from 618 to 45 ms/s (target: under 100) and fps from 22 to 60 (target: at least 50), with no long tasks. PITCH moves all the time here, so the exact run doesn't come in during the turn.

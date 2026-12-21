@@ -1,16 +1,19 @@
 import { sampleLibrary } from '@/audio/SampleLibrary.ts'
 import {
   BAR_COUNT,
+  computeApproximateWaveform,
   computeWaveform,
   displaySeconds,
   hitSeconds,
+  makeWaveformCopies,
+  type WaveformCopies,
   type WaveformSample,
   type WaveformSettings,
 } from '@/audio/waveform.ts'
 import type { CurrentHit } from '@/domain/groovebox-state.interface.ts'
 import type { Track } from '@/domain/track.interface.ts'
 import { throttlePerFrame } from '@/composables/throttlePerFrame.ts'
-import { useRafFn } from '@vueuse/core'
+import { useRafFn, useTimeoutFn } from '@vueuse/core'
 import {
   computed,
   onScopeDispose,
@@ -21,10 +24,14 @@ import {
   type MaybeRefOrGetter,
 } from 'vue'
 
+/** How long the settings stay unchanged before a long sample is computed exactly. */
+const EXACT_DELAY_MS = 200
+
 /**
  * What the display shows for a track:
  * - `bars`: the heights, in percent, of its sample with its settings applied. Empty without a
- *   track or a sample, while the sample loads and when it fails to load.
+ *   track or a sample, while the sample loads and when it fails to load. While the settings of a
+ *   sample longer than 1 second change, they're approximate.
  * - `lit`: how many bars, counted from the left, are at full brightness. While a hit plays, the
  *   rest are dim, and more light up as the hit goes by. Without a hit, or when it has ended, all are.
  *
@@ -34,7 +41,7 @@ export function useWaveform(
   track: MaybeRefOrGetter<Track | null>,
   hit: MaybeRefOrGetter<CurrentHit | undefined>,
 ) {
-  const sample = shallowRef<WaveformSample | null>(null)
+  const sample = shallowRef<(WaveformSample & { copies: WaveformCopies | null }) | null>(null)
   const now = ref(performance.now())
 
   // Only runs while a hit is going by
@@ -78,13 +85,14 @@ export function useWaveform(
         // The selection may have moved on while loading
         if (url !== toValue(track)?.sampleUrl) return
 
-        sample.value = {
+        const loaded = {
           // Copies: browsers empty these arrays as soon as the buffer is played
           channels: Array.from({ length: buffer.numberOfChannels }, (_, index) =>
             buffer.getChannelData(index).slice(),
           ),
           sampleRate: buffer.sampleRate,
         }
+        sample.value = { ...loaded, copies: makeWaveformCopies(loaded) }
       } catch {
         // The display stays empty. Play reports its own error when it loads the sample
       }
@@ -109,8 +117,8 @@ export function useWaveform(
     setting('sampleRateReduction'),
   ] as const
 
-  // At most once per frame while a knob turns: at once, then the latest values on the next frame
-  function recompute(): void {
+  /** Computes the bars, from the copies of a long sample unless `exact`. */
+  function recompute(exact: boolean): void {
     const current = toValue(track)
     if (!current || !sample.value) {
       bars.value = []
@@ -119,15 +127,35 @@ export function useWaveform(
 
     const { volume, pitch, decay, distortion, filter, bitDepth, sampleRateReduction } = current
     const values = { volume, pitch, decay, distortion, filter, bitDepth, sampleRateReduction }
-    bars.value = computeWaveform(sample.value, values).map((bar) => bar * 100)
+    const { copies } = sample.value
+    const heights =
+      exact || !copies
+        ? computeWaveform(sample.value, values)
+        : computeApproximateWaveform(copies, values)
+    // DRIVE and the filter can push a peak above full height
+    bars.value = heights.map((bar) => Math.min(1, bar) * 100)
   }
 
-  const throttledRecompute = throttlePerFrame(recompute)
+  // At most once per frame while a knob turns: at once, then the latest values on the next frame
+  const throttledRecompute = throttlePerFrame(() => recompute(false))
 
-  watch(settings, () => throttledRecompute())
+  // Also drops a waiting approximate run, which would replace the exact picture
+  function recomputeExactly(): void {
+    exactRun.stop()
+    throttledRecompute.cancel()
+    recompute(true)
+  }
+
+  // Every start begins the wait again
+  const exactRun = useTimeoutFn(recomputeExactly, EXACT_DELAY_MS, { immediate: false })
+
+  watch(settings, () => {
+    throttledRecompute()
+    if (sample.value?.copies) exactRun.start()
+  })
 
   // A new sample at once, so the bars never show the previous track's sample
-  watch(() => sample.value, recompute, { immediate: true })
+  watch(() => sample.value, recomputeExactly, { immediate: true })
 
   onScopeDispose(throttledRecompute.cancel)
 

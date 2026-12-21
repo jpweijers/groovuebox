@@ -2,7 +2,12 @@
 // while a knob turns. Run with `pnpm bench:waveform`.
 import { readFileSync } from 'node:fs'
 import { bench, describe } from 'vitest'
-import { computeWaveform, type WaveformSample } from '@/audio/waveform.ts'
+import {
+  computeApproximateWaveform,
+  computeWaveform,
+  makeWaveformCopies,
+  type WaveformSample,
+} from '@/audio/waveform.ts'
 import { toTrackParameters } from '@/domain/sound-parameters.ts'
 
 /** Reads a PCM or float WAV, also the extensible format, into one array per channel. */
@@ -72,6 +77,35 @@ describe('computeWaveform while PITCH turns', () => {
       // A new pitch each run, as each frame of a turn brings one
       pitch = pitch >= 12 ? -12 : pitch + 1
       computeWaveform(sample, { ...settings, pitch })
+    })
+  }
+})
+
+describe('computeApproximateWaveform while PITCH turns', () => {
+  const name = 'long pad (Techno track 8)'
+  const copies = makeWaveformCopies(readWav(SAMPLES[name]))!
+  const seconds = (copies.mix.length / copies.sampleRate).toFixed(1)
+  const settings = toTrackParameters()
+  let pitch = 0
+
+  bench(`${name}, ${seconds} s`, () => {
+    pitch = pitch >= 12 ? -12 : pitch + 1
+    computeApproximateWaveform(copies, { ...settings, pitch })
+  })
+
+  // Each setting adds its own work per value. The longest DECAY is the slowest: nothing is cut off
+  const filtered = {
+    'FILTER turned down': {},
+    'FILTER and DRIVE': { distortion: 0.5 },
+    'FILTER, DRIVE and BIT DEPTH': { distortion: 1, bitDepth: 4 },
+    'FILTER, DRIVE, BIT DEPTH and RATE': { distortion: 1, bitDepth: 4, sampleRateReduction: 16 },
+    'FILTER, DRIVE and DECAY': { distortion: 0.5, decay: 1_999 },
+  }
+
+  for (const [turned, values] of Object.entries(filtered)) {
+    bench(`${name}, ${seconds} s, ${turned}`, () => {
+      pitch = pitch >= 12 ? -12 : pitch + 1
+      computeApproximateWaveform(copies, { ...settings, pitch, filter: 500, ...values })
     })
   }
 })

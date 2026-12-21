@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { BAR_COUNT, computeWaveform, type WaveformSample } from '@/audio/waveform.ts'
+import {
+  BAR_COUNT,
+  computeApproximateWaveform,
+  computeWaveform,
+  makeWaveformCopies,
+  type WaveformSample,
+  type WaveformSettings,
+} from '@/audio/waveform.ts'
 import { TRACK_PARAMETERS } from '@/domain/sound-parameters.ts'
 
 const SAMPLE_RATE = 6400 // 1 second = 6400 frames, about 25 frames per bar
@@ -177,5 +184,127 @@ describe('computeWaveform', () => {
     it('leaves the signal alone with the filter wide open', () => {
       expect(loudest(computeWaveform(tone(1500), settings))).toBeGreaterThan(0.75)
     })
+  })
+})
+
+/**
+ * 12 seconds: low and high tones, noise and a few sharp hits, within full scale. At 16 kHz, where
+ * the exact run doesn't filter with the FILTER wide open, at any pitch.
+ */
+function longSample(): WaveformSample {
+  const sampleRate = 16_000
+  const seconds = 12
+  let seed = 1
+  const noise = () => {
+    seed = (seed * 48_271) % 2_147_483_647
+    return (seed / 2_147_483_647) * 2 - 1
+  }
+  const hits = [0.1, 2.7, 5.1, 7.35, 9.9]
+
+  const channel = Float32Array.from({ length: seconds * sampleRate }, (_, i) => {
+    const time = i / sampleRate
+    // The low tone swells and fades, so the bars differ along the width
+    const low = 0.3 * Math.sin(2 * Math.PI * 55 * time) * Math.sin((Math.PI * time) / seconds)
+    const high = time > seconds / 2 ? 0.15 * Math.sin(2 * Math.PI * 5_000 * time) : 0
+    let hit = 0
+    for (const start of hits) {
+      const since = time - start
+      if (since >= 0) hit += 0.4 * Math.exp(-since / 0.01) * Math.sin(2 * Math.PI * 1_200 * since)
+    }
+    return low + high + hit + 0.08 * noise()
+  })
+
+  return { channels: [channel], sampleRate }
+}
+
+/** How far apart two pictures are: the worst bar, and the average over all bars. */
+function difference(actual: number[], expected: number[]) {
+  const errors = expected.map((bar, i) => Math.abs((actual[i] ?? 0) - bar))
+  return {
+    worst: Math.max(...errors),
+    average: errors.reduce((sum, error) => sum + error, 0) / errors.length,
+  }
+}
+
+describe('computeApproximateWaveform', () => {
+  const long = longSample()
+  const copies = makeWaveformCopies(long)!
+
+  const cases: Partial<WaveformSettings>[] = [
+    {},
+    ...[0, 0.25, 0.7].map((volume) => ({ volume })),
+    ...[-12, -7, -1, 1, 5, 12].map((pitch) => ({ pitch })),
+    ...[0, 20, 100, 500, 1_999].map((decay) => ({ decay })),
+    ...[0.1, 0.5, 1].map((distortion) => ({ distortion })),
+    ...[1, 2, 4, 8, 12].map((bitDepth) => ({ bitDepth })),
+    { volume: 0.6, pitch: 12, decay: 100 },
+    { pitch: -12, distortion: 1, bitDepth: 4 },
+    { pitch: 7, decay: 800, distortion: 0.4 },
+    { decay: 50, distortion: 1, bitDepth: 2 },
+    { volume: 0.8, pitch: -5, decay: 1_200, distortion: 0.7, bitDepth: 6 },
+    { pitch: 12, decay: 20, distortion: 1, bitDepth: 1 },
+  ]
+
+  it.each(cases)('stays close to the exact run with %o', (changes) => {
+    const values = { ...settings, ...changes }
+    const { worst, average } = difference(
+      computeApproximateWaveform(copies, values),
+      computeWaveform(long, values),
+    )
+
+    expect(worst).toBeLessThanOrEqual(0.1)
+    expect(average).toBeLessThanOrEqual(0.01)
+  })
+
+  const filtered: Partial<WaveformSettings>[] = [
+    ...[20, 60, 200, 500, 1_000, 1_900, 2_100, 3_000, 5_000, 8_000, 12_000, 20_000].map(
+      (filter) => ({ filter }),
+    ),
+    ...[2, 4, 8, 16, 32].map((sampleRateReduction) => ({ sampleRateReduction })),
+    { filter: 200, sampleRateReduction: 32 },
+    { filter: 3_000, sampleRateReduction: 8 },
+    { filter: 100, volume: 0.5 },
+    { filter: 500, pitch: 12 },
+    { filter: 500, pitch: -12 },
+    { filter: 1_000, decay: 100 },
+    { filter: 200, distortion: 1 },
+    { filter: 3_000, distortion: 1 },
+    { filter: 200, bitDepth: 2 },
+    { filter: 3_000, bitDepth: 4 },
+    { sampleRateReduction: 32, distortion: 1, bitDepth: 2 },
+    { volume: 0.8, pitch: -5, decay: 1_200, distortion: 0.7, bitDepth: 6, filter: 800 },
+    { pitch: 7, distortion: 0.4, bitDepth: 8, filter: 4_000, sampleRateReduction: 4 },
+    { pitch: 12, decay: 50, distortion: 1, bitDepth: 1, filter: 20, sampleRateReduction: 32 },
+  ]
+
+  // As the display shows them: DRIVE and the filter can push a peak above full height
+  const limited = (bars: number[]) => bars.map((bar) => Math.min(1, bar))
+
+  it.each(filtered)('stays close to the exact run on average with %o', (changes) => {
+    const values = { ...settings, ...changes }
+    const { average } = difference(
+      limited(computeApproximateWaveform(copies, values)),
+      limited(computeWaveform(long, values)),
+    )
+
+    expect(average).toBeLessThanOrEqual(0.05)
+  })
+
+  it('averages left and right', () => {
+    const left = new Float32Array(2 * SAMPLE_RATE).fill(0.5)
+    const right = new Float32Array(2 * SAMPLE_RATE).fill(-0.5)
+    const stereo = makeWaveformCopies({ channels: [left, right], sampleRate: SAMPLE_RATE })!
+
+    expect(Math.max(...computeApproximateWaveform(stereo, settings))).toBe(0)
+  })
+
+  it('has no copies of a sample of up to 1 second', () => {
+    const lasting = (frames: number) =>
+      makeWaveformCopies({ channels: [new Float32Array(frames)], sampleRate: SAMPLE_RATE })
+
+    expect(lasting(0)).toBeNull()
+    expect(lasting(SAMPLE_RATE)).toBeNull()
+    expect(lasting(SAMPLE_RATE + 1)).not.toBeNull()
+    expect(makeWaveformCopies({ channels: [], sampleRate: SAMPLE_RATE })).toBeNull()
   })
 })

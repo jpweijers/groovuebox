@@ -2,13 +2,23 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BAR_COUNT } from '@/audio/waveform.ts'
-import { FakeAudioContext, installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
+import {
+  FakeAudioContext,
+  FakeOfflineAudioContext,
+  installFakeStorage,
+  installFakeWebAudio,
+} from './fakeWebAudio'
 import { installFakeTickWorker } from './fakeWorker'
 
 // Passes through, but lets tests count the runs
 vi.mock('@/audio/waveform.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/audio/waveform.ts')>()
-  return { ...actual, computeWaveform: vi.fn(actual.computeWaveform) }
+  return {
+    ...actual,
+    computeWaveform: vi.fn(actual.computeWaveform),
+    computeApproximateWaveform: vi.fn(actual.computeApproximateWaveform),
+    makeWaveformCopies: vi.fn(actual.makeWaveformCopies),
+  }
 })
 
 beforeEach(() => {
@@ -499,6 +509,123 @@ describe('Parameters', () => {
 
       expect(computeWaveform).toHaveBeenCalledTimes(2)
       expect(bars()[MIDDLE]).toBeCloseTo(25)
+    })
+  })
+
+  describe('quick runs and limits', () => {
+    /** Makes every sample a steady 0.5, for `seconds` seconds. */
+    function decodeSteady(seconds: number) {
+      const channel = new Float32Array(seconds * 6400).fill(0.5)
+      vi.stubGlobal(
+        'OfflineAudioContext',
+        class extends FakeOfflineAudioContext {
+          override async decodeAudioData() {
+            return {
+              numberOfChannels: 1,
+              length: channel.length,
+              sampleRate: 6400,
+              getChannelData: () => channel,
+              acquire: () => {},
+            }
+          }
+        },
+      )
+    }
+
+    it.each([
+      { run: 'computeWaveform', seconds: 0.1 },
+      { run: 'computeApproximateWaveform', seconds: 2 },
+    ] as const)('limits the bars of $run to full height', async ({ run, seconds }) => {
+      decodeSteady(seconds)
+      const { groovebox, bars } = await openWaveformDisplay()
+      const waveform = await import('@/audio/waveform.ts')
+      // As DRIVE and the filter can, above full height
+      vi.mocked(waveform[run]).mockReturnValueOnce(Array.from({ length: BAR_COUNT }, () => 1.5))
+
+      groovebox.state.value.tracks[0]!.volume = 0.9
+      await nextTick()
+
+      expect(bars()[MIDDLE]).toBe(100)
+    })
+
+    describe('a sample longer than 1 second', () => {
+      /** Opens the display, then fakes the frames and timers: loading needs real ones. */
+      async function openFaked(seconds = 2) {
+        decodeSteady(seconds)
+        const display = await openWaveformDisplay()
+        const waveform = await import('@/audio/waveform.ts')
+        vi.useFakeTimers({
+          toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout'],
+        })
+        const exact = vi.mocked(waveform.computeWaveform)
+        const approximate = vi.mocked(waveform.computeApproximateWaveform)
+        const copies = vi.mocked(waveform.makeWaveformCopies)
+        exact.mockClear()
+        approximate.mockClear()
+
+        const wait = async (milliseconds: number) => {
+          vi.advanceTimersByTime(milliseconds)
+          await nextTick()
+        }
+        return { ...display, exact, approximate, copies, wait }
+      }
+
+      it('computes exactly only 200 ms after the last change of a burst', async () => {
+        const { groovebox, bars, exact, approximate, copies, wait } = await openFaked()
+        const track = groovebox.state.value.tracks[0]!
+        copies.mockClear()
+
+        for (const volume of [0.9, 0.8, 0.7, 0.6, 0.5]) {
+          track.volume = volume
+          await nextTick()
+          await wait(150)
+        }
+        expect(approximate).toHaveBeenCalledTimes(5)
+        expect(bars()[MIDDLE]).toBeCloseTo(25)
+
+        await wait(49)
+        expect(exact).not.toHaveBeenCalled()
+
+        await wait(1)
+        expect(exact).toHaveBeenCalledTimes(1)
+        expect(exact.mock.lastCall![1].volume).toBe(0.5)
+        expect(bars()[MIDDLE]).toBeCloseTo(25)
+
+        await wait(1000)
+        expect(exact).toHaveBeenCalledTimes(1)
+        expect(copies).not.toHaveBeenCalled()
+      })
+
+      it('computes a new sample exactly at once, and drops the waiting runs', async () => {
+        const { groovebox, bars, exact, approximate, wait } = await openFaked()
+        groovebox.state.value.tracks[1]!.volume = 0.5
+        for (const volume of [0.9, 0.8]) {
+          groovebox.state.value.tracks[0]!.volume = volume
+          await nextTick()
+        }
+        expect(approximate).toHaveBeenCalledTimes(1)
+
+        groovebox.selectTrack(1)
+        await flushPromises()
+        expect(exact).toHaveBeenCalledTimes(1)
+        expect(bars()[MIDDLE]).toBeCloseTo(25)
+
+        await wait(1000)
+        expect(exact).toHaveBeenCalledTimes(1)
+        expect(approximate).toHaveBeenCalledTimes(1)
+      })
+
+      it('leaves a short sample to the exact run, with none after 200 ms', async () => {
+        const { groovebox, exact, approximate, wait } = await openFaked(1)
+
+        groovebox.state.value.tracks[0]!.volume = 0.9
+        await nextTick()
+        expect(exact).toHaveBeenCalledTimes(1)
+
+        await wait(1000)
+        expect(exact).toHaveBeenCalledTimes(1)
+        expect(approximate).not.toHaveBeenCalled()
+      })
     })
   })
 
