@@ -5,6 +5,12 @@ import { BAR_COUNT } from '@/audio/waveform.ts'
 import { FakeAudioContext, installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
 import { installFakeTickWorker } from './fakeWorker'
 
+// Passes through, but lets tests count the runs
+vi.mock('@/audio/waveform.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/audio/waveform.ts')>()
+  return { ...actual, computeWaveform: vi.fn(actual.computeWaveform) }
+})
+
 beforeEach(() => {
   vi.resetModules()
   installFakeWebAudio()
@@ -84,6 +90,8 @@ async function openWaveformDisplay() {
   const groovebox = useGroovebox()
   const wrapper = mount(Parameters)
   await flushPromises()
+  // The waveform was just computed: let that frame end, so the next change computes at once
+  await new Promise((resolve) => requestAnimationFrame(resolve))
 
   /** The heights of the bars, in percent. */
   const bars = () =>
@@ -210,7 +218,9 @@ describe('Parameters', () => {
       expect(bars()[MIDDLE]).toBeCloseTo(25)
 
       groovebox.state.value.tracks[1]!.volume = 1
-      await flushPromises()
+      // The sample was just computed in this frame, so the change waits for the next
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      await nextTick()
       expect(bars()[MIDDLE]).toBeCloseTo(50)
     })
 
@@ -422,6 +432,73 @@ describe('Parameters', () => {
       const points = (shape: string) => wrapper.find(`.wave ${shape}`).attributes('points')
       expect(points('.halo')).toBeTruthy()
       expect(points('.halo')).toBe(points('.reduction'))
+    })
+  })
+
+  describe('recomputing', () => {
+    it('does not recompute while steps advance', async () => {
+      const { groovebox } = await openWaveformDisplay()
+      const { computeWaveform } = await import('@/audio/waveform.ts')
+      vi.useFakeTimers()
+      vi.mocked(computeWaveform).mockClear()
+
+      await groovebox.play()
+      const steps = new Set<number>()
+      for (let index = 0; index < 40; index++) {
+        FakeAudioContext.current.currentTime += 0.1
+        vi.advanceTimersByTime(100)
+        await nextTick()
+        steps.add(groovebox.state.value.currentStep)
+      }
+
+      expect(steps.size).toBeGreaterThan(3)
+      expect(computeWaveform).not.toHaveBeenCalled()
+    })
+
+    /** Fakes only the animation frames: loading the sample needs real timers. */
+    async function openWithFrames() {
+      const display = await openWaveformDisplay()
+      const { computeWaveform } = await import('@/audio/waveform.ts')
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+      vi.mocked(computeWaveform).mockClear()
+
+      const nextFrame = async () => {
+        vi.advanceTimersToNextFrame()
+        await nextTick()
+      }
+      return { ...display, computeWaveform: vi.mocked(computeWaveform), nextFrame }
+    }
+
+    it('recomputes once at once and once after the frame for changes within one frame', async () => {
+      const { groovebox, bars, computeWaveform, nextFrame } = await openWithFrames()
+      const track = groovebox.state.value.tracks[0]!
+
+      for (const volume of [0.9, 0.8, 0.7, 0.6, 0.5]) {
+        track.volume = volume
+        await nextTick()
+      }
+      expect(computeWaveform).toHaveBeenCalledTimes(1)
+
+      await nextFrame()
+      expect(computeWaveform).toHaveBeenCalledTimes(2)
+      expect(bars()[MIDDLE]).toBeCloseTo(25)
+
+      await nextFrame()
+      expect(computeWaveform).toHaveBeenCalledTimes(2)
+    })
+
+    it('recomputes at once for a new sample, also within a frame', async () => {
+      const { groovebox, bars, computeWaveform } = await openWithFrames()
+      groovebox.state.value.tracks[0]!.volume = 0.9
+      groovebox.state.value.tracks[1]!.volume = 0.5
+      await nextTick()
+      expect(computeWaveform).toHaveBeenCalledTimes(1)
+
+      groovebox.selectTrack(1)
+      await flushPromises()
+
+      expect(computeWaveform).toHaveBeenCalledTimes(2)
+      expect(bars()[MIDDLE]).toBeCloseTo(25)
     })
   })
 

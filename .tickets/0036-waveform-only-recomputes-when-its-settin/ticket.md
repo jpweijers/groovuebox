@@ -1,7 +1,7 @@
 ---
 id: 36
 title: Waveform only recomputes when its settings change
-status: spec'd
+status: done
 created: 2026-12-21
 updated: 2026-12-21
 ---
@@ -24,3 +24,10 @@ Decisions for the spec:
 Test: first a test that shows the bug (fails now): mount `Parameters`, play through `useGroovebox` with fake timers, a `TickingFakeWorker` and an advancing `FakeAudioContext.current.currentTime`, wrap `computeWaveform` with `vi.mock`, and expect no calls while steps advance. Then: one call per settings change (or per frame while turning), and the bars still match the settings. By hand on Android: with a long loop selected, no late hits during playback, also while turning knobs.
 
 Not in this ticket (separate findings from the same investigation): each drive change in `TrackChannel.ts` replaces the waveshaper curve and calls `route()`, which reconnects the chain even when drive stays on; and the AudioContext uses the default `latencyHint` ('interactive'), which leaves little headroom on Android with drive and crusher on.
+
+## Result of step 3 (manual check on Android, 2026-12-21)
+Checked by hand with `pnpm dev:device`, as reported by the owner. Not a pass of "no late or bunched hits":
+- Playing without touching anything is better: about 56 fps, at most one frame over 50 ms per measurement window.
+- Turning knobs during playback still slows playback badly, visually and in tempo: 41–46 fps, 14–19 frames over 50 ms per window (125–170 ms each on average), 0.9–2.3 s of script per window.
+- Turning volume on a short sample stalls as well, so the waveform is not the main cost: one run for a short hit is about 0.5 ms on a Mac, at most once per frame.
+- Conclusion: the waveform now recomputes only when the sample or a setting it uses changes, and at most once per frame. No follow-up to make its runs cheaper is needed. The stalls while turning knobs have another cause, followed up in ticket 38.

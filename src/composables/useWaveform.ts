@@ -5,11 +5,20 @@ import {
   displaySeconds,
   hitSeconds,
   type WaveformSample,
+  type WaveformSettings,
 } from '@/audio/waveform.ts'
 import type { CurrentHit } from '@/domain/groovebox-state.interface.ts'
 import type { Track } from '@/domain/track.interface.ts'
 import { useRafFn } from '@vueuse/core'
-import { computed, ref, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import {
+  computed,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  toValue,
+  watch,
+  type MaybeRefOrGetter,
+} from 'vue'
 
 /**
  * What the display shows for a track:
@@ -82,14 +91,58 @@ export function useWaveform(
     { immediate: true },
   )
 
-  const bars = computed(() => {
+  const bars = shallowRef<number[]>([])
+
+  // Only the sample and the settings the picture uses: playback never gets here
+  const setting =
+    <Name extends keyof WaveformSettings>(name: Name) =>
+    () =>
+      toValue(track)?.[name]
+  const settings = [
+    setting('volume'),
+    setting('pitch'),
+    setting('decay'),
+    setting('distortion'),
+    setting('filter'),
+    setting('bitDepth'),
+    setting('sampleRateReduction'),
+  ] as const
+
+  // At most once per frame while a knob turns: at once, then the latest values on the next frame
+  let frame: number | null = null
+  let pending = false
+
+  function recompute(): void {
+    pending = false
+
     const current = toValue(track)
-    if (!current || !sample.value) return []
+    if (!current || !sample.value) {
+      bars.value = []
+      return
+    }
 
     const { volume, pitch, decay, distortion, filter, bitDepth, sampleRateReduction } = current
-    const settings = { volume, pitch, decay, distortion, filter, bitDepth, sampleRateReduction }
+    const values = { volume, pitch, decay, distortion, filter, bitDepth, sampleRateReduction }
+    bars.value = computeWaveform(sample.value, values).map((bar) => bar * 100)
 
-    return computeWaveform(sample.value, settings).map((bar) => bar * 100)
+    frame ??= requestAnimationFrame(onFrame)
+  }
+
+  function onFrame(): void {
+    frame = null
+    if (pending) recompute()
+  }
+
+  watch(settings, () => {
+    if (frame === null) recompute()
+    else pending = true
+  })
+
+  // A new sample at once, so the bars never show the previous track's sample
+  watch(() => sample.value, recompute, { immediate: true })
+
+  onScopeDispose(() => {
+    if (frame !== null) cancelAnimationFrame(frame)
   })
 
   const lit = computed(() => {
