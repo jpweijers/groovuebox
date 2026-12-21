@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import HardwareEncoder from '@/components/Hardware/HardwareEncoder.vue'
 
 beforeEach(() => {
@@ -132,5 +133,49 @@ describe('HardwareEncoder double tap', () => {
     drag(knob)
     tap(knob)
     expect(last(values())).toBe(70)
+  })
+})
+
+describe('HardwareEncoder while turning', () => {
+  /** Five moves within one frame, from 50 to 58, 62, 66, 70 and 74. */
+  function turnFast(knob: HTMLElement): void {
+    pointer(knob, 'pointerdown', 10, 100)
+    for (const y of [90, 85, 80, 75, 70]) pointer(knob, 'pointermove', 10, y)
+  }
+
+  it('emits once at once and once after a frame with the latest value, turning on every move', async () => {
+    const { knob, values } = mountEncoder()
+
+    turnFast(knob)
+    expect(values()).toEqual([58])
+    await nextTick()
+    expect(knob.style.getPropertyValue('--knob-angle')).toBe('75deg')
+
+    vi.advanceTimersToNextFrame()
+    expect(values()).toEqual([58, 74])
+
+    vi.advanceTimersToNextFrame()
+    expect(values()).toEqual([58, 74])
+  })
+
+  it('emits a pending value at once on pointerup', () => {
+    const { knob, values } = mountEncoder()
+
+    turnFast(knob)
+    pointer(knob, 'pointerup', 10, 70)
+    expect(values()).toEqual([58, 74])
+
+    vi.advanceTimersToNextFrame()
+    expect(values()).toEqual([58, 74])
+  })
+
+  it('drops a pending value on pointercancel', () => {
+    const { knob, values } = mountEncoder()
+
+    turnFast(knob)
+    pointer(knob, 'pointercancel', 10, 70)
+    vi.advanceTimersToNextFrame()
+
+    expect(values()).toEqual([58])
   })
 })

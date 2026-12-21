@@ -1,5 +1,6 @@
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue'
+import { throttlePerFrame } from '@/composables/throttlePerFrame.ts'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -44,13 +45,22 @@ const knobStyle = computed(() => ({
   '--knob-angle': `${visualRotation.value}deg`,
 }))
 
+// Every change on its way out goes through here. While turning, at most once per frame: the
+// knob still follows every move, but the groovebox gets the latest value at once and then once
+// per frame.
+const emitValue = throttlePerFrame((value: number) => emit('update:modelValue', value))
+
+onBeforeUnmount(emitValue.cancel)
+
 function updateValue(value: number): void {
   previewValue.value = snapValue(value)
-  emit('update:modelValue', previewValue.value)
+  emitValue(previewValue.value)
 }
 
 function resetValue(): void {
-  updateValue(props.defaultValue)
+  emitValue.cancel()
+  previewValue.value = snapValue(props.defaultValue)
+  emit('update:modelValue', previewValue.value)
 }
 
 function valueToRatio(value: number): number {
@@ -134,6 +144,8 @@ function finishDrag(event: PointerEvent): void {
 
   if (event.pointerId !== pointerId) return
 
+  emitValue.flush()
+
   if (moved) {
     lastTap = null
   } else {
@@ -152,6 +164,7 @@ function finishDrag(event: PointerEvent): void {
 function cancelDrag(event: PointerEvent): void {
   if (event.pointerId !== pointerId) return
 
+  emitValue.cancel()
   lastTap = null
   resetInteraction()
   previewValue.value = props.modelValue

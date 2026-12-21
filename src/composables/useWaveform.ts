@@ -9,6 +9,7 @@ import {
 } from '@/audio/waveform.ts'
 import type { CurrentHit } from '@/domain/groovebox-state.interface.ts'
 import type { Track } from '@/domain/track.interface.ts'
+import { throttlePerFrame } from '@/composables/throttlePerFrame.ts'
 import { useRafFn } from '@vueuse/core'
 import {
   computed,
@@ -109,12 +110,7 @@ export function useWaveform(
   ] as const
 
   // At most once per frame while a knob turns: at once, then the latest values on the next frame
-  let frame: number | null = null
-  let pending = false
-
   function recompute(): void {
-    pending = false
-
     const current = toValue(track)
     if (!current || !sample.value) {
       bars.value = []
@@ -124,26 +120,16 @@ export function useWaveform(
     const { volume, pitch, decay, distortion, filter, bitDepth, sampleRateReduction } = current
     const values = { volume, pitch, decay, distortion, filter, bitDepth, sampleRateReduction }
     bars.value = computeWaveform(sample.value, values).map((bar) => bar * 100)
-
-    frame ??= requestAnimationFrame(onFrame)
   }
 
-  function onFrame(): void {
-    frame = null
-    if (pending) recompute()
-  }
+  const throttledRecompute = throttlePerFrame(recompute)
 
-  watch(settings, () => {
-    if (frame === null) recompute()
-    else pending = true
-  })
+  watch(settings, () => throttledRecompute())
 
   // A new sample at once, so the bars never show the previous track's sample
   watch(() => sample.value, recompute, { immediate: true })
 
-  onScopeDispose(() => {
-    if (frame !== null) cancelAnimationFrame(frame)
-  })
+  onScopeDispose(throttledRecompute.cancel)
 
   const lit = computed(() => {
     const current = toValue(hit)

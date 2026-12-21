@@ -8,7 +8,8 @@ import type {
 } from '@/domain/groovebox-state.interface.ts'
 import { SCHEDULER_INTERVAL_MS, SequenceScheduler } from '@/audio/SequenceScheduler.ts'
 import { createWorkerTicker } from '@/audio/tickers.ts'
-import { audioEngine } from '@/audio/AudioEngine.ts'
+import { audioEngine, type AudibleState } from '@/audio/AudioEngine.ts'
+import { throttlePerFrame } from '@/composables/throttlePerFrame.ts'
 import {
   COMPRESSION_PARAMETERS,
   TRACK_PARAMETERS,
@@ -20,10 +21,46 @@ import {
   type TrackParameters,
 } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
-import { useStorage } from '@vueuse/core'
+import { watchDebounced } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 
-const persistedState = useStorage<PersistedState>('groovebox', createGroovebox())
+const STORAGE_KEY = 'groovebox'
+
+/** The saved groovebox as it was last read or written, to skip writing it unchanged. */
+let savedJson: string | null = readSaved()
+
+function readSaved(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+function load(): PersistedState {
+  if (savedJson === null) return createGroovebox()
+
+  try {
+    return JSON.parse(savedJson) as PersistedState
+  } catch {
+    return createGroovebox()
+  }
+}
+
+/** Writes the groovebox to `localStorage`, unless it is saved like this already. */
+function save(): void {
+  const json = JSON.stringify(persistedState.value)
+  if (json === savedJson) return
+
+  try {
+    localStorage.setItem(STORAGE_KEY, json)
+    savedJson = json
+  } catch {
+    // Storage full or blocked: the groovebox still works, it just isn't kept
+  }
+}
+
+const persistedState = ref<PersistedState>(load())
 const runtimeState = ref<RuntimeState>({
   isPlaying: false,
   currentStep: 0,
@@ -41,6 +78,14 @@ persistedState.value.compression = toCompression(persistedState.value.compressio
 for (const track of persistedState.value.tracks) {
   Object.assign(track, toTrackParameters(track))
 }
+
+// Saving is synchronous and serializes everything: not on every turn of a knob, but once it has
+// rested for 500 ms. Leaving the page saves a pending change at once.
+watchDebounced(persistedState, save, { deep: true, debounce: 500 })
+window.addEventListener('pagehide', save)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') save()
+})
 
 const state = computed<GrooveBoxState>(() => ({ ...persistedState.value, ...runtimeState.value }))
 const selectedTrack = computed<Track>(
@@ -70,6 +115,11 @@ const scheduler = new SequenceScheduler({
 
 // Keeps the sound in sync: every change to the groovebox reaches the engine through here,
 // so functions that change the state don't have to tell the engine about it.
+// At most once per frame while a knob turns: hits read the settings when they are scheduled,
+// so a change that arrives a frame later is fine.
+const updateEngine = throttlePerFrame((audibleState: AudibleState) =>
+  audioEngine.update(audibleState),
+)
 watch(
   () => ({
     tempo: persistedState.value.tempo,
@@ -77,7 +127,7 @@ watch(
     tracks: persistedState.value.tracks,
     soloedTrackIds: runtimeState.value.soloedTrackIds,
   }),
-  (audibleState) => audioEngine.update(audibleState),
+  (audibleState) => updateEngine(audibleState),
   { deep: true, immediate: true, flush: 'sync' },
 )
 

@@ -45,6 +45,65 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('saving the groovebox', () => {
+  async function openAndWatchSaves() {
+    groovebox = await openWith(savedGroovebox())
+    const saves: PersistedState[] = []
+    const setItem = localStorage.setItem.bind(localStorage)
+    vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === 'groovebox') saves.push(JSON.parse(value) as PersistedState)
+      setItem(key, value)
+    })
+    const { id } = groovebox.state.value.tracks[0]!
+    const setVolume = (volume: number) => groovebox!.setTrackParameter(id, 'volume', volume)
+    return { saves, setVolume }
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('saves a burst of changes once, 500 ms after the last change, with the latest state', async () => {
+    const { saves, setVolume } = await openAndWatchSaves()
+
+    for (const volume of [0.1, 0.2, 0.3, 0.4, 0.5]) {
+      setVolume(volume)
+      await nextTick()
+      vi.advanceTimersByTime(100)
+    }
+    expect(saves).toHaveLength(0)
+
+    vi.advanceTimersByTime(399)
+    expect(saves).toHaveLength(0)
+
+    vi.advanceTimersByTime(1)
+    expect(saves).toHaveLength(1)
+    expect(saves[0]!.tracks[0]!.volume).toBe(0.5)
+
+    vi.advanceTimersByTime(5000)
+    expect(saves).toHaveLength(1)
+  })
+
+  it('saves a pending change at once on pagehide', async () => {
+    const { saves, setVolume } = await openAndWatchSaves()
+
+    setVolume(0.3)
+    await nextTick()
+    window.dispatchEvent(new Event('pagehide'))
+
+    expect(saves[saves.length - 1]?.tracks[0]!.volume).toBe(0.3)
+  })
+
+  it('saves a pending change at once when the page is hidden', async () => {
+    const { saves, setVolume } = await openAndWatchSaves()
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+
+    setVolume(0.3)
+    await nextTick()
+    document.dispatchEvent(new Event('visibilitychange'))
+
+    expect(saves[saves.length - 1]?.tracks[0]!.volume).toBe(0.3)
+  })
+})
+
 describe('opening a saved groovebox', () => {
   it('replaces a save from before track types with a fresh starting groove', async () => {
     const names = ['Kick', 'Snare', 'Close Hat', 'Open Hat', 'Jazz', 'Bass', 'Track 7', 'Track 8']
@@ -184,8 +243,36 @@ describe('while playing', () => {
     expect(FakeAudioContext.current.delays[0]!.delayTime.value).toBe(0.5)
 
     groovebox.setBpm(60)
+    vi.advanceTimersToNextFrame()
 
     expect(FakeAudioContext.current.delays[0]!.delayTime.value).toBe(1)
+  })
+
+  it('sends a burst of changes within one frame to the engine once at once and once after the frame', async () => {
+    groovebox = await openWith(savedGroovebox())
+    await groovebox.play()
+    vi.advanceTimersToNextFrame()
+
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const update = audioEngine.update.bind(audioEngine)
+    const volumes: number[] = []
+    vi.spyOn(audioEngine, 'update').mockImplementation((state) => {
+      volumes.push(state.tracks[0]!.volume)
+      update(state)
+    })
+
+    const { id } = groovebox.state.value.tracks[0]!
+    for (const volume of [0.1, 0.2, 0.3, 0.4, 0.5]) {
+      groovebox.setTrackParameter(id, 'volume', volume)
+    }
+    expect(volumes).toEqual([0.1])
+
+    vi.advanceTimersToNextFrame()
+    expect(volumes).toEqual([0.1, 0.5])
+
+    vi.advanceTimersToNextFrame()
+    vi.advanceTimersToNextFrame()
+    expect(volumes).toEqual([0.1, 0.5])
   })
 
   it('never lets delay feedback sustain forever', async () => {
@@ -195,6 +282,7 @@ describe('while playing', () => {
     const { id } = groovebox.state.value.tracks[0]!
     groovebox.setTrackParameter(id, 'delay', 0.3)
     groovebox.setTrackParameter(id, 'delayFeedback', 1)
+    vi.advanceTimersToNextFrame()
 
     expect(FakeAudioContext.current.delays[0]!.feedback.gain.value).toBeLessThan(1)
   })
@@ -330,6 +418,7 @@ describe('Clear All', () => {
     expect(groovebox.state.value).toMatchObject({ tempo: 90, isPlaying: false })
 
     groovebox.toggleStep(groovebox.state.value.tracks[0]!.id, 0)
+    vi.advanceTimersToNextFrame()
     await groovebox.play()
 
     const { crushers, sources, delays } = FakeAudioContext.current
@@ -369,6 +458,7 @@ describe('Clear All', () => {
     expect(oldFilters.every((filter) => isHeard(filter))).toBe(true)
 
     groovebox.resetAllTracks()
+    vi.advanceTimersToNextFrame()
     await groovebox.play()
 
     expect(oldFilters.some((filter) => isHeard(filter))).toBe(false)
@@ -437,6 +527,7 @@ describe('Reset to the starting groove', () => {
     const oldCrushers = [...crushers]
 
     groovebox.resetToStartingGroove()
+    vi.advanceTimersToNextFrame()
 
     expect(compressor.threshold.value).toBe(-18)
     expect(compressor.ratio.value).toBe(2)
@@ -450,6 +541,7 @@ describe('Reset to the starting groove', () => {
 
     groovebox.resetToStartingGroove()
     await nextTick()
+    vi.advanceTimersByTime(500)
 
     const saved = JSON.parse(localStorage.getItem('groovebox')!) as PersistedState
     expect(saved.tempo).toBe(90)
@@ -657,12 +749,15 @@ describe('mute and solo', () => {
   it('lets only the soloed track through, even if it is muted', async () => {
     const { groovebox, ids, heard } = await openAndListen()
     groovebox.toggleMute(ids[0]!)
+    vi.advanceTimersToNextFrame()
     expect(heard()).toEqual([false, true, true, true, true, true])
 
     groovebox.toggleSolo(ids[0]!)
+    vi.advanceTimersToNextFrame()
     expect(heard()).toEqual([true, false, false, false, false, false])
 
     groovebox.toggleSolo(ids[0]!)
+    vi.advanceTimersToNextFrame()
     expect(heard()).toEqual([false, true, true, true, true, true])
   })
 })
