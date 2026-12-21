@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { audioEngine, type ScheduledHit } from '@/audio/AudioEngine'
-import { SequenceScheduler } from '@/audio/SequenceScheduler'
+import { SCHEDULER_INTERVAL_MS, SequenceScheduler } from '@/audio/SequenceScheduler'
+import { createIntervalTicker, type Ticker } from '@/audio/tickers'
 import { createGroovebox } from '@/domain/create.ts'
 import type { Track } from '@/domain/track.interface.ts'
 
@@ -40,6 +41,7 @@ function play(settings: Partial<Track>, activeSteps: number[], seconds = 1.9) {
     getTracks: () => [track],
     onStep,
     onHit,
+    ticker: createIntervalTicker(SCHEDULER_INTERVAL_MS),
   })
   scheduler.start()
   advance(seconds)
@@ -156,6 +158,68 @@ describe('SequenceScheduler', () => {
       play(settings, ALL_STEPS)
       expect(hits.length).toBeGreaterThan(10)
       expect(lateHits()).toEqual([])
+    })
+  })
+
+  describe('ticker', () => {
+    function fakeTicker() {
+      let onTick: () => void = () => {}
+      const ticker = {
+        start: vi.fn((callback: () => void) => {
+          onTick = callback
+        }),
+        stop: vi.fn(),
+      } satisfies Ticker
+      return { ticker, tick: () => onTick() }
+    }
+
+    function create(ticker: Ticker, track: Track) {
+      scheduler = new SequenceScheduler({
+        getTempo: () => TEMPO,
+        getTracks: () => [track],
+        onStep,
+        onHit,
+        ticker,
+      })
+    }
+
+    function trackWithAllSteps(): Track {
+      const track: Track = { ...createGroovebox().tracks[0]! }
+      for (const step of ALL_STEPS) track.steps[step]!.active = true
+      return track
+    }
+
+    it('starts the ticker once, even when started twice', () => {
+      const { ticker } = fakeTicker()
+      create(ticker, trackWithAllSteps())
+
+      scheduler.start()
+      scheduler.start()
+
+      expect(ticker.start).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops the ticker when stopped', () => {
+      const { ticker } = fakeTicker()
+      create(ticker, trackWithAllSteps())
+
+      scheduler.start()
+      scheduler.stop()
+
+      expect(ticker.stop).toHaveBeenCalledTimes(1)
+    })
+
+    it('schedules the hits that are due on every tick', () => {
+      const { ticker, tick } = fakeTicker()
+      create(ticker, trackWithAllSteps())
+      scheduler.start()
+      const afterStart = hits.length
+
+      now += 0.5
+      tick()
+
+      expect(hits.length).toBeGreaterThan(afterStart)
+      expect(hits[hits.length - 1]!.time).toBeLessThan(now + 0.1)
     })
   })
 })

@@ -1,7 +1,7 @@
 ---
 id: 32
 title: Scheduler timer that UI work can't delay
-status: spec'd
+status: done
 created: 2026-12-20
 updated: 2026-12-21
 ---
@@ -15,3 +15,10 @@ Decisions for the spec:
 - How to test it with jsdom, which has no Worker: inject the tick source into `SequenceScheduler`, so `SequenceScheduler.spec.ts` can drive it with a fake, as it does now with fake timers.
 
 Test: the scheduler schedules from the injected tick, starts and stops it with `start()`/`stop()`, and existing `SequenceScheduler.spec.ts` tests keep passing. By hand on Android: no late hits while switching pages and turning knobs during playback.
+
+## Result of step 5 (manual check on Android, 2026-12-21)
+Checked by hand with `pnpm dev:device`, as reported by the owner. Not a pass of "no late or squeezed hits":
+- Turning knobs during playback still disturbs the timing.
+- Turning on drive and the bitcrusher disturbs playback badly.
+- `main`, without this ticket, behaves the same, so the Worker tick neither fixes nor worsens it.
+- Conclusion: the Worker tick is kept (it guards against throttled main-thread timers), but the Android problem has another cause. Likely suspects: main-thread work per knob turn longer than the 100 ms lookahead, and the audio load of drive and bitcrusher. To be followed up separately (see tickets 34 and 35).

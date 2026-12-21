@@ -3,10 +3,12 @@ import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BAR_COUNT } from '@/audio/waveform.ts'
 import { FakeAudioContext, installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
+import { installFakeTickWorker } from './fakeWorker'
 
 beforeEach(() => {
   vi.resetModules()
   installFakeWebAudio()
+  installFakeTickWorker()
   installFakeStorage()
 })
 

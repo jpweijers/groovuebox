@@ -1,8 +1,9 @@
 import type { Track } from '@/domain/track.interface'
 import { STEP_COUNT } from '@/domain/steps.ts'
 import { audioEngine, type ScheduledHit } from './AudioEngine'
+import type { Ticker } from './tickers'
 
-const SCHEDULER_INTERVAL_MS = 25
+export const SCHEDULER_INTERVAL_MS = 25
 const AUDIO_LOOKAHEAD_SECONDS = 0.1
 const START_DELAY_SECONDS = 0.05
 
@@ -12,10 +13,12 @@ type SchedulerOptions = {
   onStep: (step: number) => void
   /** A hit is heard: at its own time, so swing and offset are included. */
   onHit?: (hit: ScheduledHit) => void
+  /** Drives `schedule()` while playing. */
+  ticker: Ticker
 }
 
 export class SequenceScheduler {
-  private timer: ReturnType<typeof setInterval> | null = null
+  private running = false
   private nextStep = 0
   private nextStepTime = 0
   private readonly visualTimers = new Set<ReturnType<typeof setTimeout>>()
@@ -25,7 +28,8 @@ export class SequenceScheduler {
   constructor(private readonly options: SchedulerOptions) {}
 
   start(): void {
-    if (this.timer) return
+    if (this.running) return
+    this.running = true
 
     this.nextStep = 0
     this.scheduledHits.length = 0
@@ -35,14 +39,12 @@ export class SequenceScheduler {
 
     this.schedule()
 
-    this.timer = setInterval(() => this.schedule(), SCHEDULER_INTERVAL_MS)
+    this.options.ticker.start(() => this.schedule())
   }
 
   stop(): void {
-    if (this.timer) {
-      clearInterval(this.timer)
-      this.timer = null
-    }
+    this.running = false
+    this.options.ticker.stop()
 
     for (const timer of this.visualTimers) {
       clearTimeout(timer)

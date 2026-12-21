@@ -11,6 +11,7 @@ import {
   installFakeWebAudio,
   isHeard,
 } from './fakeWebAudio'
+import { installFakeTickWorker } from './fakeWorker'
 
 type Groovebox = ReturnType<(typeof import('@/composables/useGroovebox.ts'))['useGroovebox']>
 
@@ -33,6 +34,7 @@ let groovebox: Groovebox | undefined
 beforeEach(() => {
   vi.useFakeTimers()
   installFakeWebAudio()
+  installFakeTickWorker()
   installFakeStorage()
 })
 

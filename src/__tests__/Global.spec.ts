@@ -1,10 +1,12 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
+import { installFakeTickWorker } from './fakeWorker'
 
 beforeEach(() => {
   vi.resetModules()
   installFakeWebAudio()
+  installFakeTickWorker()
   installFakeStorage()
 })
 
