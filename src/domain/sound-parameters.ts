@@ -82,6 +82,17 @@ export type TrackParameterName = keyof TrackParameters
 export type Compression = ValuesOf<typeof COMPRESSION_PARAMETERS>
 export type CompressionParameterName = keyof Compression
 
+/**
+ * The value as shown on the display. A range always shows as many decimals as its step has, so
+ * the text keeps its length while a knob turns: 0.50, 0.51.
+ */
+export function formatValue(parameter: SoundParameter, value: number | string): string {
+  if (parameter.kind === 'choice') return String(value)
+
+  const decimals = String(parameter.step).split('.')[1]?.length ?? 0
+  return `${Number(value).toFixed(decimals)}${parameter.unit ?? ''}`
+}
+
 /** Returns the value if it is allowed, the nearest limit if it is out of range, or else the default. */
 export function toAllowedValue<Parameter extends SoundParameter>(
   parameter: Parameter,

@@ -87,15 +87,11 @@ function formatTrackNumber(track: string) {
 </template>
 
 <style scoped>
-.display__top,
-.display__params {
+.display__top {
   display: flex;
   justify-content: space-between;
   gap: 4px;
   text-transform: uppercase;
-}
-
-.display__top {
   font-size: 13px;
   font-weight: 700;
 }
@@ -190,7 +186,19 @@ function formatTrackNumber(track: string) {
   stroke-width: 5px;
 }
 
+/* The same columns as the encoder row below the display: 4, with the same gap, and as wide as the
+   whole LCD (the margin cancels its 20px padding and 1px border) */
+.display__params {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+  margin-inline: -21px;
+  text-align: center;
+  text-transform: uppercase;
+}
+
 .display__params span {
+  white-space: nowrap;
   font-size: 9px;
   line-height: 1.45;
 }

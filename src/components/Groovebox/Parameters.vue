@@ -12,6 +12,7 @@ import { trackTypeLabel } from '@/domain/track-types.ts'
 import {
   COMPRESSION_PARAMETERS,
   TRACK_PARAMETERS,
+  formatValue,
   type CompressionParameterName,
   type SoundParameter,
   type TrackParameterName,
@@ -97,7 +98,7 @@ function turn({ parameter, set }: Knob, encoderValue: number): void {
 const params = computed(() =>
   page.value.knobs.map(({ parameter, value }) => ({
     name: parameter.label,
-    value: parameter.kind === 'range' && parameter.unit ? `${value}${parameter.unit}` : value,
+    value: formatValue(parameter, value),
   })),
 )
 

@@ -157,7 +157,7 @@ describe('Parameters', () => {
   })
 
   it.each([
-    { page: 'COMP I', params: ['THRESHOLD-33dB', 'RATIO7x', 'ATTACK0.18s', 'MAKEUP2.5dB'] },
+    { page: 'COMP I', params: ['THRESHOLD-33.0dB', 'RATIO7x', 'ATTACK0.18s', 'MAKEUP2.5dB'] },
     // The display always has 4 places, like on the pages of a track with fewer knobs
     { page: 'COMP II', params: ['RELEASE0.19s', '', '', ''] },
   ])('shows the settings of the $page page, with units', async ({ page, params }) => {
@@ -165,6 +165,24 @@ describe('Parameters', () => {
 
     expect(wrapper.findAll('.display__params span').map((param) => param.text())).toEqual(params)
   })
+
+  it.each([
+    { page: 'Mix', index: 0, value: 0.5, shown: 'VOL0.50' },
+    { page: 'Mix', index: 1, value: -1, shown: 'PAN-1.00' },
+    { page: 'Sound I', index: 0, value: -12, shown: 'PITCH-12' },
+    { page: 'Sound II', index: 2, value: 1, shown: 'TIME1/8' },
+    { page: 'COMP I', index: 3, value: 6, shown: 'MAKEUP6.0dB' },
+  ])(
+    'shows as many decimals as the step of the knob: $shown',
+    async ({ page, index, value, shown }) => {
+      const { wrapper, knobs } = await openPage(page)
+
+      knobs[index]!.vm.$emit('update:modelValue', value)
+      await nextTick()
+
+      expect(wrapper.findAll('.display__params span')[index]!.text()).toBe(shown)
+    },
+  )
 
   it.each(COMP_PAGES)(
     'shows the %s page as G Global, with empty knobs after its own',
