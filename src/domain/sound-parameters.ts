@@ -14,7 +14,7 @@ export interface RangeParameter {
 }
 
 /** A sound parameter you pick from a fixed list. */
-export interface ChoiceParameter<Choice extends string | number = string | number> {
+interface ChoiceParameter<Choice extends string | number = string | number> {
   kind: 'choice'
   label: string
   default: Choice

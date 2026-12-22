@@ -2,7 +2,7 @@ import { useElementSize } from '@vueuse/core'
 import { computed, type Ref } from 'vue'
 
 /** A width and a height, in CSS pixels. */
-export interface Size {
+interface Size {
   width: number
   height: number
 }

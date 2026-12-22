@@ -4,7 +4,9 @@
   "categories": {
     "correctness": "error"
   },
-  "rules": {},
+  "rules": {
+    "typescript/unbound-method": "off"
+  },
   "env": {
     "builtin": true
   }

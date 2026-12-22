@@ -113,6 +113,6 @@ function toColumn(before: number, after: number, makeupDb: number): MixColumn {
 
 function peak(samples: Float32Array, from: number, to: number): number {
   let highest = 0
-  for (let i = from; i < to; i++) highest = Math.max(highest, Math.abs(samples[i] ?? 0))
+  for (let i = from; i < to; i++) highest = Math.max(highest, Math.abs(samples[i]!))
   return highest
 }

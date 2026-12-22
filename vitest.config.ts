@@ -9,6 +9,14 @@ export default mergeConfig(
       environment: 'jsdom',
       exclude: [...configDefaults.exclude, 'e2e/**', '.claude/worktrees/**'],
       root: fileURLToPath(new URL('./', import.meta.url)),
+      coverage: {
+        // Also lists files no test imports
+        include: ['src/**/*.{ts,vue}', 'build/**/*.ts'],
+        exclude: ['**/__tests__/**', '**/*.spec.ts'],
+        reporter: [['text', { skipFull: true }], 'html'],
+        // 100% for lines, branches, functions and statements
+        thresholds: { 100: true },
+      },
     },
   }),
 )

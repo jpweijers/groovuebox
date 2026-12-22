@@ -267,15 +267,17 @@ export class TrackChannel {
 
   /** Skipped at 16 bits and rate 1. Kept, not stopped, so it can come straight back. */
   private routeCrusher(): void {
-    const { bitDepth, sampleRateReduction } = this.applied
-    const crushing =
-      (bitDepth ?? TRACK_PARAMETERS.bitDepth.default) !== TRACK_PARAMETERS.bitDepth.default ||
-      (sampleRateReduction ?? TRACK_PARAMETERS.sampleRateReduction.default) !==
-        TRACK_PARAMETERS.sampleRateReduction.default
+    const crushing = !this.isNeutral('bitDepth') || !this.isNeutral('sampleRateReduction')
 
     if (crushing === this.crushing) return
     this.crushing = crushing
     this.route()
+  }
+
+  /** Whether a sound parameter is at its default, or not applied yet. */
+  private isNeutral(name: TrackParameterName): boolean {
+    const value = this.applied[name]
+    return value === undefined || value === TRACK_PARAMETERS[name].default
   }
 
   /**
@@ -302,8 +304,9 @@ export class TrackChannel {
   private skipDelayAfterTail(): void {
     this.cancelDelaySkip()
 
-    const feedback = this.applied.delayFeedback ?? TRACK_PARAMETERS.delayFeedback.default
-    const division = this.applied.delayDivision ?? TRACK_PARAMETERS.delayDivision.default
+    // Only runs after the send has been up, so both have been applied by then
+    const feedback = this.applied.delayFeedback!
+    const division = this.applied.delayDivision!
     const wait =
       delayTailSeconds(feedback, delaySeconds(division, this.tempo)) + DELAY_SKIP_MARGIN_SECONDS
 

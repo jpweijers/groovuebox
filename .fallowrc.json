@@ -1,0 +1,55 @@
+{
+  // This file is JSONC: fallow reads these comments; generic JSON tools may not.
+  "$schema": "./node_modules/fallow/schema.json",
+  "minimumVersion": "3.34.0",
+  "entry": ["src/index.{ts,tsx,js,jsx}", "src/main.{ts,tsx,js,jsx}"],
+  "health": {
+    "thresholdOverrides": [
+      {
+        "files": ["**/__tests__/**", "**/*.spec.ts"],
+        "maxUnitSize": 1000,
+        "reason": "describe blocks are containers, not long functions"
+      }
+    ]
+  },
+  "duplicates": {
+    // Report a block as soon as it is copied once
+    "minOccurrences": 2
+    // Common additions (uncomment to enable):
+    // "ignore": [
+    //   "**/lib/**",          // for repos that publish transpiled output to lib/
+    //   "**/legacy/**",       // for repos with legacy-build artifacts
+    //   "**/__generated__/**", // Relay, GraphQL Code Generator
+    //   "**/generated/**"     // OpenAPI, Protobuf codegen
+    // ]
+  },
+  "boundaries": {
+    "zones": [
+      { "name": "domain", "patterns": ["src/domain/**"] },
+      { "name": "engine", "patterns": ["src/audio/AudioEngine.ts"] },
+      { "name": "audio", "patterns": ["src/audio/**"] },
+      { "name": "state", "patterns": ["src/composables/useGroovebox.ts"] },
+      { "name": "composables", "patterns": ["src/composables/**"] },
+      {
+        "name": "controls",
+        "patterns": ["src/components/Hardware/**", "src/components/*.vue"]
+      },
+      { "name": "screens", "patterns": ["src/components/Groovebox/**"] }
+    ],
+    "rules": [
+      { "from": "domain", "allow": [] },
+      { "from": "engine", "allow": ["audio", "domain"] },
+      { "from": "audio", "allow": ["engine", "domain"] },
+      {
+        "from": "state",
+        "allow": ["engine", "audio", "composables", "domain"]
+      },
+      { "from": "composables", "allow": ["engine", "audio", "domain"] },
+      { "from": "controls", "allow": ["composables"] },
+      {
+        "from": "screens",
+        "allow": ["controls", "state", "composables", "audio", "domain"]
+      }
+    ]
+  }
+}

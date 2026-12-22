@@ -1,6 +1,7 @@
 import { createGroovebox } from '@/domain/create.ts'
 import { PRESETS, applyPreset } from '@/domain/presets.ts'
-import { TEMPO } from '@/domain/tempo.ts'
+import { parseGroovebox } from '@/domain/saved-groovebox.ts'
+import { toAllowedTempo } from '@/domain/tempo.ts'
 import type {
   GrooveBoxState,
   PersistedState,
@@ -14,8 +15,6 @@ import {
   COMPRESSION_PARAMETERS,
   TRACK_PARAMETERS,
   toAllowedValue,
-  toCompression,
-  toTrackParameters,
   type CompressionParameterName,
   type TrackParameterName,
   type TrackParameters,
@@ -37,16 +36,6 @@ function readSaved(): string | null {
   }
 }
 
-function load(): PersistedState {
-  if (savedJson === null) return createGroovebox()
-
-  try {
-    return JSON.parse(savedJson) as PersistedState
-  } catch {
-    return createGroovebox()
-  }
-}
-
 /** Writes the groovebox to `localStorage`, unless it is saved like this already. */
 function save(): void {
   const json = JSON.stringify(persistedState.value)
@@ -60,24 +49,13 @@ function save(): void {
   }
 }
 
-const persistedState = ref<PersistedState>(load())
+const persistedState = ref<PersistedState>(parseGroovebox(savedJson))
 const runtimeState = ref<RuntimeState>({
   isPlaying: false,
   currentStep: 0,
   currentHits: {},
   soloedTrackIds: [],
 })
-
-// Saves from before track types point at samples that no longer exist: start them afresh
-if (persistedState.value.tracks.some((track) => !track.type)) {
-  persistedState.value = createGroovebox()
-}
-
-// Saved grooveboxes can predate a sound parameter or its current limits
-persistedState.value.compression = toCompression(persistedState.value.compression)
-for (const track of persistedState.value.tracks) {
-  Object.assign(track, toTrackParameters(track))
-}
 
 // Saving is synchronous and serializes everything: not on every turn of a knob, but once it has
 // rested for 500 ms. Leaving the page saves a pending change at once.
@@ -237,7 +215,7 @@ export function useGroovebox() {
   }
 
   function setBpm(bpm: number): void {
-    persistedState.value.tempo = Math.min(TEMPO.max, Math.max(TEMPO.min, Math.round(bpm)))
+    persistedState.value.tempo = toAllowedTempo(bpm)
   }
 
   function toggleMute(id: string): void {

@@ -105,7 +105,7 @@ export function computeWaveform(sample: WaveformSample, settings: WaveformSettin
     if (time >= decayEnd) break
 
     let sum = 0
-    for (const channel of channels) sum += channel[frame] ?? 0
+    for (const channel of channels) sum += channel[frame]!
     const decayed = (sum / channels.length) * envelope(time, decayEnd)
 
     // Crusher: holds one value for `reduction` output frames, rounded to the bit depth
@@ -123,11 +123,11 @@ export function computeWaveform(sample: WaveformSample, settings: WaveformSettin
   lowpass(signal, count, settings.filter, sampleRate * rate)
 
   for (let i = 0; i < count; i++) {
-    const bar = Math.floor(((times[i] ?? 0) / duration) * BAR_COUNT)
+    const bar = Math.floor((times[i]! / duration) * BAR_COUNT)
     if (bar >= BAR_COUNT) break
 
-    const height = Math.abs(signal[i] ?? 0) * settings.volume
-    if (height > (bars[bar] ?? 0)) bars[bar] = height
+    const height = Math.abs(signal[i]!) * settings.volume
+    if (height > bars[bar]!) bars[bar] = height
   }
 
   return bars
@@ -144,7 +144,7 @@ export function makeWaveformCopies({
   const mix = new Float32Array(length)
   for (let frame = 0; frame < length; frame++) {
     let sum = 0
-    for (const channel of channels) sum += channel[frame] ?? 0
+    for (const channel of channels) sum += channel[frame]!
     mix[frame] = sum / channels.length
   }
 
@@ -160,14 +160,14 @@ export function makeWaveformCopies({
     let high = start
 
     for (let frame = start + 1; frame < end; frame++) {
-      if ((mix[frame] ?? 0) < (mix[low] ?? 0)) low = frame
-      if ((mix[frame] ?? 0) > (mix[high] ?? 0)) high = frame
+      if (mix[frame]! < mix[low]!) low = frame
+      if (mix[frame]! > mix[high]!) high = frame
     }
 
     frames[block * 2] = Math.min(low, high)
     frames[block * 2 + 1] = Math.max(low, high)
-    values[block * 2] = mix[Math.min(low, high)] ?? 0
-    values[block * 2 + 1] = mix[Math.max(low, high)] ?? 0
+    values[block * 2] = mix[Math.min(low, high)]!
+    values[block * 2 + 1] = mix[Math.max(low, high)]!
   }
 
   const averagedBlockSize = Math.max(1, Math.floor(sampleRate / AVERAGED_RATE))
@@ -176,7 +176,7 @@ export function makeWaveformCopies({
     const start = block * averagedBlockSize
     const end = Math.min(length, start + averagedBlockSize)
     let sum = 0
-    for (let frame = start; frame < end; frame++) sum += mix[frame] ?? 0
+    for (let frame = start; frame < end; frame++) sum += mix[frame]!
     averaged[block] = sum / (end - start)
   }
   const filtered = new Float32Array(averaged.length)
@@ -217,7 +217,7 @@ export function computeApproximateWaveform(
 
   function raise(bar: number, value: number): void {
     const height = Math.abs(value) * settings.volume
-    if (bar < BAR_COUNT && height > (bars[bar] ?? 0)) bars[bar] = height
+    if (bar < BAR_COUNT && height > bars[bar]!) bars[bar] = height
   }
 
   function add(value: number, frame: number): void {
@@ -228,7 +228,7 @@ export function computeApproximateWaveform(
     const decayed = value * envelope(time, decayEnd)
     const crushed = Math.round(Math.min(1, Math.max(-1, decayed)) * levels) / levels
     const height = Math.abs(curve ? shape(curve, crushed) : crushed) * settings.volume
-    if (height > (bars[bar] ?? 0)) bars[bar] = height
+    if (height > bars[bar]!) bars[bar] = height
   }
 
   function addFiltered(): void {
@@ -304,7 +304,7 @@ export function computeApproximateWaveform(
       const time = timeOf(first)
       if (first >= length || time >= decayEnd) return
 
-      const value = effects(mix[first] ?? 0, time)
+      const value = effects(mix[first]!, time)
       const last = Math.min(length, Math.ceil((group + 1) * hold)) - 1
       raise(barOf(time), value)
       raise(barOf(timeOf(last)), value)
@@ -320,11 +320,11 @@ export function computeApproximateWaveform(
       const end = Math.min(length, start + blockSize)
       if (bar === barOf(timeOf(end - 1))) {
         const low = (start / blockSize) * 2
-        add(values[low] ?? 0, frames[low] ?? 0)
-        add(values[low + 1] ?? 0, frames[low + 1] ?? 0)
+        add(values[low]!, frames[low]!)
+        add(values[low + 1]!, frames[low + 1]!)
       } else {
         // The block's peaks may belong to only one of its two bars
-        for (let frame = start; frame < end; frame++) add(mix[frame] ?? 0, frame)
+        for (let frame = start; frame < end; frame++) add(mix[frame]!, frame)
       }
     }
   }
@@ -351,7 +351,7 @@ function shape(curve: Float32Array, value: number): number {
   const position = ((Math.min(1, Math.max(-1, value)) + 1) / 2) * (curve.length - 1)
   const index = Math.min(curve.length - 2, Math.floor(position))
   const fraction = position - index
-  return (curve[index] ?? 0) * (1 - fraction) + (curve[index + 1] ?? 0) * fraction
+  return curve[index]! * (1 - fraction) + curve[index + 1]! * fraction
 }
 
 /**

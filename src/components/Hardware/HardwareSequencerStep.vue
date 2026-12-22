@@ -30,11 +30,9 @@ watch(
   },
 )
 
-const stepStyle = computed(() => {
-  if (props.active) {
-    return { '--velocity': `${previewVelocity.value * 100}%` }
-  }
-})
+const stepStyle = computed(() =>
+  props.active ? { '--velocity': `${previewVelocity.value * 100}%` } : undefined,
+)
 
 const DRAG_THRESHOLD = 4
 const VELOCITY_DRAG_DISTANCE = 100

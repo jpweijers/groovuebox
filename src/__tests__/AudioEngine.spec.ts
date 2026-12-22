@@ -407,6 +407,20 @@ describe('releasing a decaying hit', () => {
   })
 })
 
+describe('starting before there is a groovebox', () => {
+  it('gets ready without loading samples, and plays once the groovebox arrives', async () => {
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+
+    expect(await audioEngine.start()).toBe(true)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(FakeAudioContext.current.filters).toHaveLength(0)
+
+    audioEngine.update({ ...createGroovebox(), soloedTrackIds: [] })
+    await vi.waitFor(() => expect(FakeAudioContext.current.filters.length).toBeGreaterThan(0))
+  })
+})
+
 describe('waking the context', () => {
   function startWithState(state: string) {
     class Paused extends FakeAudioContext {
@@ -440,7 +454,7 @@ describe('waking the context', () => {
 describe('the audio session', () => {
   it('is set to playback before the AudioContext is created, so the silent switch does not mute it', async () => {
     const audioSession = { type: 'auto' }
-    vi.stubGlobal('navigator', { ...navigator, audioSession })
+    vi.stubGlobal('navigator', { audioSession })
     const typeAtCreation: string[] = []
     class Recording extends FakeAudioContext {
       constructor() {
@@ -702,6 +716,22 @@ describe('skipping the delay', () => {
 
       vi.advanceTimersByTime(oldWait / 2)
       change({ delayFeedback: 0.9 })
+      vi.advanceTimersByTime(oldWait)
+      expect(reaches(source, delay)).toBe(true)
+
+      vi.advanceTimersByTime(wait())
+      expect(reaches(source, delay)).toBe(false)
+    })
+
+    it('waits again from now when the echoes get further apart during the wait', async () => {
+      const { change, hit, delay, wait } = await openEchoingKick()
+      change({ delayDivision: '1/16' })
+      const source = hit()
+      change(send(0))
+      const oldWait = wait()
+
+      vi.advanceTimersByTime(oldWait / 2)
+      change({ delayDivision: '1/4' })
       vi.advanceTimersByTime(oldWait)
       expect(reaches(source, delay)).toBe(true)
 

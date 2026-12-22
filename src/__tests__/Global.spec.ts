@@ -137,3 +137,23 @@ describe('Global Clear All and Reset', () => {
     expect(activeKickSteps()).toEqual([0, 7, 10])
   })
 })
+
+describe('Global Play and Stop', () => {
+  it('plays on a tap of Play, lights it, and stops on a tap of Stop', async () => {
+    const { useGroovebox } = await import('@/composables/useGroovebox.ts')
+    const { default: Global } = await import('@/components/Groovebox/Global.vue')
+    const { default: HardwareButton } = await import('@/components/Hardware/HardwareButton.vue')
+    const { state } = useGroovebox()
+    const wrapper = mount(Global)
+    const button = (label: string) =>
+      wrapper.findAllComponents(HardwareButton).find((found) => found.text().includes(label))!
+
+    await button('PLAY').trigger('click')
+    expect(state.value.isPlaying).toBe(true)
+    expect(button('PLAY').props('active')).toBe(true)
+
+    await button('STOP').trigger('click')
+    expect(state.value.isPlaying).toBe(false)
+    expect(button('PLAY').props('active')).toBe(false)
+  })
+})

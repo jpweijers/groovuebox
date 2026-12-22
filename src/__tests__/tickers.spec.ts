@@ -27,6 +27,23 @@ describe('createIntervalTicker', () => {
   })
 })
 
+describe('createIntervalTicker, started twice', () => {
+  it('ticks only for the latest start', () => {
+    vi.useFakeTimers()
+    const first = vi.fn()
+    const second = vi.fn()
+    const ticker = createIntervalTicker(25)
+
+    ticker.start(first)
+    ticker.start(second)
+    vi.advanceTimersByTime(100)
+    ticker.stop()
+
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledTimes(4)
+  })
+})
+
 describe('createWorkerTicker', () => {
   it('makes no Worker until the first start', () => {
     createWorkerTicker(25)

@@ -1,4 +1,4 @@
-export interface ThrottledPerFrame<Args extends unknown[]> {
+interface ThrottledPerFrame<Args extends unknown[]> {
   (...args: Args): void
   /** Runs a pending call now, with the latest arguments. */
   flush(): void

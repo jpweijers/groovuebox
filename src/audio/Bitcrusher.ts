@@ -66,22 +66,15 @@ class Bitcrusher extends AudioWorkletProcessor {
 
     for (let frame = 0; frame < firstOutputChannel.length; frame++) {
       for (let channel = 0; channel < output.length; channel++) {
-        const outputChannel = output[channel]
-        const inputChannel = input[channel] ?? input[0]
-
-        if (!outputChannel) continue
-
-        if (!inputChannel) {
-          outputChannel[frame] = 0
-          continue
-        }
+        // A mono input goes to every output channel
+        const inputChannel = input[channel] ?? input[0]!
 
         if (this.phase === 0) {
-          const sample = Math.min(1, Math.max(-1, inputChannel[frame] ?? 0))
+          const sample = Math.min(1, Math.max(-1, inputChannel[frame]!))
           this.heldSamples[channel] = Math.round(sample * levels) / levels
         }
 
-        outputChannel[frame] = this.heldSamples[channel] ?? 0
+        output[channel]![frame] = this.heldSamples[channel]!
       }
 
       this.phase = (this.phase + 1) % reduction

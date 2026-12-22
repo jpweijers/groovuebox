@@ -1,5 +1,5 @@
 /** What `sample` gives: the sample, or why it isn't there. `null` is a track without a sample. */
-export type SampleState = AudioBuffer | 'loading' | 'failed' | null
+type SampleState = AudioBuffer | 'loading' | 'failed' | null
 
 /** Loads samples and keeps them, so that playing one later does not fetch it again. */
 class SampleLibrary {

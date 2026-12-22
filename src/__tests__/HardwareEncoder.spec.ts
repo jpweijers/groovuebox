@@ -11,7 +11,13 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function pointer(target: Element, type: string, clientX: number, clientY: number): void {
+function pointer(
+  target: Element,
+  type: string,
+  clientX: number,
+  clientY: number,
+  init: PointerEventInit = {},
+): void {
   target.dispatchEvent(
     new PointerEvent(type, {
       pointerId: 1,
@@ -20,13 +26,14 @@ function pointer(target: Element, type: string, clientX: number, clientY: number
       clientY,
       bubbles: true,
       cancelable: true,
+      ...init,
     }),
   )
 }
 
-function mountEncoder() {
+function mountEncoder(props: { min?: number; max?: number; mode?: 'log' | 'linear' } = {}) {
   const wrapper = mount(HardwareEncoder, {
-    props: { modelValue: 50, defaultValue: 50 },
+    props: { modelValue: 50, defaultValue: 50, ...props },
   })
   const knob = wrapper.get('.knob').element as HTMLElement
   // jsdom has no pointer capture
@@ -36,7 +43,7 @@ function mountEncoder() {
 
   const values = () => wrapper.emitted('update:modelValue')?.map(([value]) => value) ?? []
 
-  return { knob, values }
+  return { wrapper, knob, values }
 }
 
 function last(values: unknown[]): unknown {
@@ -177,5 +184,78 @@ describe('HardwareEncoder while turning', () => {
     vi.advanceTimersToNextFrame()
 
     expect(values()).toEqual([58])
+  })
+})
+
+describe('HardwareEncoder drag', () => {
+  it('multiplies the value by the same factor per distance in log mode', () => {
+    // From 50, a fifth of the full drag is a fifth of the way from 1 to 10,000 in powers: 10 ** 0.8
+    const { knob, values } = mountEncoder({ min: 1, max: 10_000, mode: 'log' })
+
+    drag(knob)
+
+    expect(last(values())).toBe(Math.round(50 * 10 ** 0.8))
+  })
+
+  it('ignores a button other than the main one', () => {
+    const { knob, values } = mountEncoder()
+
+    pointer(knob, 'pointerdown', 10, 100, { button: 2 })
+    pointer(knob, 'pointermove', 10, 75)
+
+    expect(knob.setPointerCapture).not.toHaveBeenCalled()
+    expect(values()).toEqual([])
+  })
+
+  it('does not turn on a move of less than 4 px', () => {
+    const { knob, values } = mountEncoder()
+
+    pointer(knob, 'pointerdown', 10, 100)
+    pointer(knob, 'pointermove', 10, 97)
+
+    expect(values()).toEqual([])
+  })
+
+  it('ignores a second finger', () => {
+    const { knob, values } = mountEncoder()
+    const second = { pointerId: 2 }
+
+    pointer(knob, 'pointerdown', 10, 100)
+    pointer(knob, 'pointermove', 10, 20, second)
+    pointer(knob, 'pointerup', 10, 20, second)
+    pointer(knob, 'pointercancel', 10, 20, second)
+    expect(values()).toEqual([])
+
+    // The first finger still turns the knob
+    pointer(knob, 'pointermove', 10, 75)
+    expect(values()).toEqual([70])
+  })
+
+  it('does not jump back when an older value arrives during the drag', async () => {
+    const { wrapper, knob, values } = mountEncoder()
+
+    pointer(knob, 'pointerdown', 10, 100)
+    pointer(knob, 'pointermove', 10, 90)
+    pointer(knob, 'pointermove', 10, 70)
+    await wrapper.setProps({ modelValue: 58 })
+    pointer(knob, 'pointerup', 10, 70)
+    expect(values()).toEqual([58, 74])
+
+    // The next drag goes on from 74
+    vi.advanceTimersByTime(1000)
+    pointer(knob, 'pointerdown', 10, 100)
+    pointer(knob, 'pointermove', 10, 90)
+    expect(last(values())).toBe(82)
+  })
+
+  it('only releases the pointer when it still has it', () => {
+    const { knob } = mountEncoder()
+
+    drag(knob)
+    expect(knob.releasePointerCapture).toHaveBeenCalledTimes(1)
+
+    vi.mocked(knob.hasPointerCapture).mockReturnValue(false)
+    drag(knob)
+    expect(knob.releasePointerCapture).toHaveBeenCalledTimes(1)
   })
 })

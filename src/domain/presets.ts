@@ -12,7 +12,7 @@ import type { Step, Track } from '@/domain/track.interface.ts'
 const SOFT_VELOCITY = 0.6
 
 /** What one track plays and how it sounds in a preset. Sound parameters left out stay at their defaults. */
-export interface PresetTrack {
+interface PresetTrack {
   /** One character per step: `x` a hit, `o` a soft hit, `-` a rest. */
   steps: string
   sound?: Partial<TrackParameters>

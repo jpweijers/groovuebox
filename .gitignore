@@ -40,3 +40,7 @@ __screenshots__/
 
 # Worktrees
 .claude/worktrees
+
+# Fallow
+.fallow/
+fallow-viz.html

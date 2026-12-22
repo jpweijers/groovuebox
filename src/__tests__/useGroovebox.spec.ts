@@ -129,6 +129,17 @@ describe('opening a saved groovebox', () => {
     )
   })
 
+  it('starts afresh when the save cannot be read', async () => {
+    localStorage.setItem('groovebox', '{"tempo": 12')
+    vi.resetModules()
+    const { useGroovebox } = await import('@/composables/useGroovebox.ts')
+    groovebox = useGroovebox()
+
+    const { preset, tempo, tracks } = groovebox.state.value
+    expect({ preset, tempo }).toEqual({ preset: 'Boom Bap', tempo: 90 })
+    expect(tracks).toHaveLength(8)
+  })
+
   it('keeps a current save as it is', async () => {
     const saved = savedGroovebox((state) => {
       state.tempo = 133
@@ -236,6 +247,21 @@ describe('setting the tempo', () => {
   })
 })
 
+describe('a track that does not exist', () => {
+  it('changes nothing', async () => {
+    groovebox = await openWith(savedGroovebox())
+    const before = JSON.stringify(groovebox.state.value.tracks)
+
+    groovebox.toggleStep('gone', 0)
+    groovebox.setTrackVelocity('gone', 0, 0.5)
+    groovebox.setTrackParameter('gone', 'volume', 0.5)
+    groovebox.toggleMute('gone')
+
+    expect(JSON.stringify(groovebox.state.value.tracks)).toBe(before)
+    expect(groovebox.isTrackSoloed('gone')).toBe(false)
+  })
+})
+
 describe('while playing', () => {
   it('keeps delays in time when the tempo changes', async () => {
     groovebox = await openWith(savedGroovebox((saved) => (saved.tempo = 120)))
@@ -246,6 +272,23 @@ describe('while playing', () => {
     vi.advanceTimersToNextFrame()
 
     expect(FakeAudioContext.current.delays[0]!.delayTime.value).toBe(1)
+  })
+
+  it.each([
+    ['1/4', 0.5],
+    ['1/8', 0.25],
+    ['1/8T', 0.5 / 3],
+    ['1/16', 0.125],
+  ] as const)('repeats a %s delay every %f s at 120 BPM', async (division, seconds) => {
+    groovebox = await openWith(
+      savedGroovebox((saved) => {
+        saved.tempo = 120
+        saved.tracks[0]!.delayDivision = division
+      }),
+    )
+    await groovebox.play()
+
+    expect(FakeAudioContext.current.delays[0]!.delayTime.value).toBeCloseTo(seconds)
   })
 
   it('sends a burst of changes within one frame to the engine once at once and once after the frame', async () => {
@@ -849,5 +892,27 @@ describe('starting the sound', () => {
 
     await playing
     expect(resumed).toHaveLength(1)
+  })
+
+  it('turns Play off again when the crusher cannot be loaded, and tries it again on the next Play', async () => {
+    let offline = true
+    class OfflineOnceAudioContext extends FakeAudioContext {
+      override readonly audioWorklet = {
+        addModule: async () => {
+          if (offline) throw new Error('offline')
+          this.workletLoaded = true
+        },
+      }
+    }
+    vi.stubGlobal('AudioContext', OfflineOnceAudioContext)
+    groovebox = await openWith(savedGroovebox(({ tracks }) => (tracks[0]!.steps[0]!.active = true)))
+
+    await expect(groovebox.play()).rejects.toThrow('offline')
+    expect(groovebox.state.value.isPlaying).toBe(false)
+
+    offline = false
+    await groovebox.play()
+    expect(groovebox.state.value.isPlaying).toBe(true)
+    expect(FakeAudioContext.current.sources).toHaveLength(1)
   })
 })

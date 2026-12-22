@@ -3,6 +3,8 @@ import {
   BAR_COUNT,
   computeApproximateWaveform,
   computeWaveform,
+  displaySeconds,
+  hitSeconds,
   makeWaveformCopies,
   type WaveformSample,
   type WaveformSettings,
@@ -306,5 +308,39 @@ describe('computeApproximateWaveform', () => {
     expect(lasting(SAMPLE_RATE)).toBeNull()
     expect(lasting(SAMPLE_RATE + 1)).not.toBeNull()
     expect(makeWaveformCopies({ channels: [], sampleRate: SAMPLE_RATE })).toBeNull()
+  })
+})
+
+describe('a sample above full scale', () => {
+  it.each([1.5, -1.5])('is clipped at %f by the crusher, in both runs', (level) => {
+    const loud = {
+      channels: [new Float32Array(2 * SAMPLE_RATE).fill(level)],
+      sampleRate: SAMPLE_RATE,
+    }
+    // A low enough cutoff for the averaged copy, high enough to let a steady level through
+    const values = { ...settings, bitDepth: 4, filter: 1_000 }
+
+    const exact = computeWaveform(loud, values)
+    const approximate = computeApproximateWaveform(makeWaveformCopies(loud)!, values)
+
+    expect(exact[100]).toBeCloseTo(1)
+    expect(approximate[100]).toBeCloseTo(1)
+  })
+})
+
+describe('how long a sample lasts', () => {
+  const second = { channels: [new Float32Array(SAMPLE_RATE)], sampleRate: SAMPLE_RATE }
+  const empty = { channels: [], sampleRate: SAMPLE_RATE }
+
+  it('is its own length on the display', () => {
+    expect(displaySeconds(second)).toBe(1)
+    expect(displaySeconds(empty)).toBe(0)
+  })
+
+  it('follows the pitch for a hit, and ends early with a short decay', () => {
+    expect(hitSeconds(second, { pitch: 0, decay: 2_000 })).toBe(1)
+    expect(hitSeconds(second, { pitch: 12, decay: 2_000 })).toBe(0.5)
+    expect(hitSeconds(second, { pitch: 0, decay: 200 })).toBe(0.2)
+    expect(hitSeconds(empty, { pitch: 0, decay: 2_000 })).toBe(0)
   })
 })

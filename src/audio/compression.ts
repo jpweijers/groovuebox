@@ -13,9 +13,8 @@ const POINT_COUNT = 61
 export const toLinear = (db: number) => 10 ** (db / 20)
 export const toDb = (linear: number) => 20 * Math.log10(linear)
 
-/** The soft knee: follows the input up to the threshold, then bends over exponentially. */
+/** The soft knee, from the threshold up: bends over exponentially. */
 function kneeCurve(x: number, k: number, threshold: number): number {
-  if (x < threshold) return x
   return threshold + (1 - Math.exp(-k * (x - threshold))) / k
 }
 

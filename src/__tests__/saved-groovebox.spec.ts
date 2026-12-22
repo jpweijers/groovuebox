@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import { createGroovebox } from '@/domain/create.ts'
+import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
+import { parseGroovebox } from '@/domain/saved-groovebox.ts'
+
+/** A save that a test may damage in ways the types don't allow. */
+interface Damaged {
+  tempo: unknown
+  selectedTrack: unknown
+  compression: unknown
+  tracks: any[]
+}
+
+/** A groovebox that differs from a new one, so that starting afresh shows. */
+function recognizable(): PersistedState {
+  return { ...createGroovebox(), tempo: 133 }
+}
+
+/** The state without the track ids, which are random. */
+function withoutIds({ tracks, ...state }: PersistedState) {
+  return { ...state, tracks: tracks.map(({ id: _id, ...track }) => track) }
+}
+
+describe('parseGroovebox', () => {
+  it('gives back a valid save as it is', () => {
+    const saved = recognizable()
+
+    expect(parseGroovebox(JSON.stringify(saved))).toEqual(saved)
+  })
+
+  it.each([
+    ['nothing', null],
+    ['text that is not JSON', '{"tempo": 12'],
+    ['null', 'null'],
+    ['a number', '5'],
+    ['an empty object', '{}'],
+    ['a list', '[]'],
+    ['no tracks', '{"tracks":[]}'],
+  ])('starts afresh with %s', (_name, json) => {
+    expect(withoutIds(parseGroovebox(json))).toEqual(withoutIds(createGroovebox()))
+  })
+
+  it.each<[string, (saved: Damaged) => void]>([
+    ['a tempo that is not a number', (saved) => (saved.tempo = '133')],
+    ['a selected track that does not exist', (saved) => (saved.selectedTrack = 8)],
+    ['a compression that is not an object', (saved) => (saved.compression = null)],
+    ['a missing track', (saved) => saved.tracks.pop()],
+    ['a track that is not an object', (saved) => (saved.tracks[3] = null)],
+    ['a track without an id', (saved) => delete saved.tracks[3].id],
+    ['a track without a sample URL', (saved) => delete saved.tracks[3].sampleUrl],
+    ['a track of an unknown type', (saved) => (saved.tracks[3].type = 'cowbell')],
+    ['a track without steps', (saved) => delete saved.tracks[3].steps],
+    ['a track with too few steps', (saved) => saved.tracks[3].steps.pop()],
+    ['a step that is not an object', (saved) => (saved.tracks[3].steps[2] = null)],
+    ['a step without a velocity', (saved) => delete saved.tracks[3].steps[2].velocity],
+    ['a step that is neither on nor off', (saved) => (saved.tracks[3].steps[2].active = 1)],
+  ])('starts afresh with %s', (_name, damage) => {
+    const saved = recognizable()
+    damage(saved)
+
+    expect(withoutIds(parseGroovebox(JSON.stringify(saved)))).toEqual(withoutIds(createGroovebox()))
+  })
+
+  it.each([
+    [0, 40],
+    [-10, 40],
+    [999, 240],
+  ])('brings a tempo of %i back to %i', (tempo, expected) => {
+    expect(parseGroovebox(JSON.stringify({ ...recognizable(), tempo })).tempo).toBe(expected)
+  })
+})

@@ -70,7 +70,7 @@ pnpm test:unit
 
 ### All checks
 
-Runs linting, formatting, type-checking and unit tests. [Lefthook](https://lefthook.dev/) also runs this before every commit; the hook is set up by `pnpm install`.
+Runs linting, formatting, type-checking and unit tests, which must cover 100% of the code (`pnpm test:coverage`). [Lefthook](https://lefthook.dev/) also runs this before every commit; the hook is set up by `pnpm install`.
 
 ```sh
 pnpm check
