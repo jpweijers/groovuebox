@@ -32,6 +32,7 @@ export const techno: Preset = {
     chord: { steps: '----------------', sample: 'TK_SYN_Fan_Fm.flac' },
     fx: {
       steps: 'x---------------',
+      sound: { bars: 8 },
       sample: 'TK_PAD_Ground_Fm.flac',
     },
   },

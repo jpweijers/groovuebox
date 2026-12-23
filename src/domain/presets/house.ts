@@ -12,7 +12,7 @@ export const house: Preset = {
   name: 'House',
   folder: 'house',
   tempo: 115,
-  compression: { threshold: -26, ratio: 4, release: 0.15 },
+  compression: { threshold: -26, ratio: 4, release: 0.15, makeup: 6 },
   tracks: {
     kick: {
       steps: 'x---x---x---x---',

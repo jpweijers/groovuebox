@@ -26,32 +26,38 @@ export const jazz: Preset = {
     },
     closedHat: {
       steps: 'x-oxx-o-x-oxx---',
-      sound: { ...LONDON_JAZZ_SOUND, filter: 9_000, reverb: 0.1 },
+      sound: { ...LONDON_JAZZ_SOUND, volume: 0.4, filter: 9_000, reverb: 0.1 },
       sample: 'JZ_HAT_Alchemy.flac',
     },
     openHat: {
       steps: '--------------x-',
-      sound: { ...LONDON_JAZZ_SOUND, filter: 8_000, reverb: 0.15 },
+      sound: { ...LONDON_JAZZ_SOUND, volume: 0.4, filter: 8_000, reverb: 0.15 },
       sample: 'JZ_OHH_Hiss.flac',
     },
     perc: {
       steps: '----o-------o---',
-      sound: { ...LONDON_JAZZ_SOUND, reverb: 0.1 },
+      sound: { ...LONDON_JAZZ_SOUND, reverb: 0.1, volume: 0.5 },
       sample: 'JZ_SHK_Doble.flac',
     },
     bass: {
-      steps: 'x------x--x-----',
-      sound: LONDON_JAZZ_SOUND,
-      sample: 'JZ_BAS_Deep_F.flac',
+      steps: 'x------o--------',
+      sound: {
+        ...LONDON_JAZZ_SOUND,
+        distortion: 0.05,
+        filter: 255,
+        volume: 0.6,
+      },
+      sample: 'JZ_BAS_Long_C.flac',
     },
     chord: {
+      // Once in four bars, when the loop is in F minor
       steps: '--o-------------',
-      sound: { ...LONDON_JAZZ_SOUND, filter: 4_000, reverb: 0.25 },
+      sound: { ...LONDON_JAZZ_SOUND, volume: 0.8, filter: 4_000, reverb: 0.25, bars: 4 },
       sample: 'JZ_GTR_Deja_Fm9.flac',
     },
     fx: {
       steps: 'x---------------',
-      sound: LONDON_JAZZ_SOUND,
+      sound: { ...LONDON_JAZZ_SOUND, bars: 8 },
       sample: 'JZ_LP_Submerge_Fm.flac',
     },
   },

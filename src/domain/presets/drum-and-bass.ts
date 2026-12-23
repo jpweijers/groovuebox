@@ -38,8 +38,8 @@ export const drumAndBass: Preset = {
       sample: 'DB_SYN_Whomp_D.flac',
     },
     fx: {
-      steps: '----------------',
-      sound: { pitch: -1, delay: 0.25, delayDivision: '1/4' },
+      steps: 'x---------------',
+      sound: { pitch: -1, delay: 0.25, delayDivision: '1/4', bars: 8 },
       sample: 'DB_ATM_Liquid.flac',
     },
   },

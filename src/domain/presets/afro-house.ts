@@ -55,6 +55,7 @@ export const afroHouse: Preset = {
         delay: 0.25,
         delayDivision: '1/4',
         volume: 0.7,
+        bars: 8,
       },
       sample: 'AH_LP_Siniqla_Fm.flac',
     },

@@ -20,12 +20,12 @@ export const neoSoul: Preset = {
     },
     snare: {
       steps: '--o-x-----o-x---',
-      sound: { ...NEO_SOUL_SOUND, offset: 25 },
+      sound: { ...NEO_SOUL_SOUND, volume: 0.8, offset: 25 },
       sample: 'NS_RIM_Paradise.flac',
     },
     closedHat: {
       steps: 'x-o-x-o-x-o-x-oo',
-      sound: { ...NEO_SOUL_SOUND, offset: 10, filter: 7_000 },
+      sound: { ...NEO_SOUL_SOUND, volume: 0.6, offset: 10, filter: 7_000 },
       sample: 'NS_HAT_Diss.flac',
     },
     openHat: {
@@ -35,7 +35,7 @@ export const neoSoul: Preset = {
     },
     perc: {
       steps: '------o-------o-',
-      sound: { ...NEO_SOUL_SOUND, reverb: 0.1 },
+      sound: { ...NEO_SOUL_SOUND, volume: 0.8, reverb: 0.1 },
       sample: 'NS_SNP_Short.flac',
     },
     bass: {
@@ -50,7 +50,7 @@ export const neoSoul: Preset = {
     },
     fx: {
       steps: 'x---------------',
-      sound: NEO_SOUL_SOUND,
+      sound: { ...NEO_SOUL_SOUND, bars: 8 },
       sample: 'NS_LP_Wherego_Gm.flac',
     },
   },
