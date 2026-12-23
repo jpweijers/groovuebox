@@ -1,7 +1,7 @@
 ---
 id: 45
 title: "Varispeed: loops, bass, chord and FX follow the tempo, like a turntable"
-status: open
+status: spec'd
 created: 2026-12-23
 updated: 2026-12-23
 ---
