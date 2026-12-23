@@ -34,6 +34,11 @@ function reaches(from: FakeNode, target: FakeNode, visited = new Set<FakeNode>()
   return from.outputs.some((output) => reaches(output, target, visited))
 }
 
+/** Where the kick and, through the pump, the other tracks and the reverb come together. */
+function musicOf(context: FakeAudioContext): FakeNode {
+  return context.convolvers[0]!.outputs[0]!.outputs[0]!
+}
+
 beforeEach(() => installFakeWebAudio())
 afterEach(() => vi.unstubAllGlobals())
 
@@ -385,10 +390,10 @@ describe('the DJ filter', () => {
     await audioEngine.start()
 
     const context = FakeAudioContext.current
-    const { compressor, gains, analysers, allDelays } = context
+    const { compressor, analysers, allDelays } = context
     const lookahead = allDelays.find((delay) => delay.outputs.includes(analysers[0]!))!
     /** Where tracks and reverb come together. Without wobble it goes straight into `master`. */
-    const music = gains.find((gain) => context.convolvers[0]!.outputs.includes(gain))!
+    const music = musicOf(context)
     const master = music.outputs[0]!
     const lowpass = () => master.outputs[0] as FakeFilter
     const highpass = () => lowpass().outputs[0] as FakeFilter
@@ -677,7 +682,7 @@ describe('the wobble', () => {
     const context = FakeAudioContext.current
     const { gains, oscillators } = context
     /** Where tracks and reverb come together. */
-    const music = gains.find((gain) => context.convolvers[0]!.outputs.includes(gain))!
+    const music = musicOf(context)
     /** Where the crackle joins them. */
     const master = gains.find((gain) => gain.outputs.includes(context.compressor))!
     const delay = () => music.outputs[0] as FakeDelay
@@ -801,6 +806,169 @@ describe('the wobble', () => {
 
     expect(reaches(crackle, delay())).toBe(false)
     expect(reaches(crackle, context.compressor)).toBe(true)
+  })
+})
+
+describe('the pump', () => {
+  async function openPump(pump = 0.8) {
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const state = createGroovebox()
+    let soloedTrackIds: string[] = []
+    const update = () => audioEngine.update({ ...state, soloedTrackIds })
+    const set = (amount: number) => {
+      state.master.pump = amount
+      update()
+    }
+    set(pump)
+    await audioEngine.start()
+
+    const context = FakeAudioContext.current
+    const [kick, snare] = state.tracks
+    /** What the other tracks and the reverb go through. */
+    const duck = context.convolvers[0]!.outputs[0] as FakeGain
+    const play = (trackId: string, time: number, { velocity = 1, tempo = 120 } = {}) =>
+      audioEngine.playSample({
+        trackId,
+        chokeGroup: null,
+        time,
+        velocity,
+        pitch: 0,
+        tempo,
+        presetTempo: null,
+        attack: 2,
+        hold: 0,
+        decay: 2_000,
+      })
+    const solo = (trackId: string) => {
+      soloedTrackIds = [trackId]
+      update()
+    }
+    return {
+      engine: audioEngine,
+      context,
+      duck,
+      kick: kick!,
+      snare: snare!,
+      state,
+      play,
+      set,
+      update,
+      solo,
+    }
+  }
+
+  /** The levels that the duck is sent to, and when. */
+  const moves = (duck: FakeGain) => duck.gain.events.map(({ value, time }) => ({ value, time }))
+
+  it('takes in the reverb and every track but the kick, which goes around it', async () => {
+    const { context, duck, kick, snare, state, play } = await openPump()
+    const music = musicOf(context)
+    play(kick.id, 1)
+    play(snare.id, 1)
+    const [kickSource, snareSource] = context.sources
+
+    const direct = context.gains.filter((gain) => gain !== duck && gain.outputs.includes(music))
+
+    expect(context.convolvers[0]!.outputs).toEqual([duck])
+    expect(duck.outputs).toEqual([music])
+    expect(direct).toHaveLength(1)
+    expect(reaches(kickSource!, direct[0]!)).toBe(true)
+    expect(reaches(snareSource!, direct[0]!)).toBe(false)
+    expect(context.gains.filter((gain) => gain.outputs.includes(duck))).toHaveLength(
+      state.tracks.length - 1,
+    )
+  })
+
+  it.each([
+    { pump: 0.8, velocity: 1, level: 0.2 },
+    { pump: 0.8, velocity: 0.5, level: 0.6 },
+    { pump: 1, velocity: 2, level: 0 },
+    { pump: 1, velocity: -1, level: 1 },
+  ])(
+    'dips to $level for a pump of $pump and a velocity of $velocity',
+    async ({ pump, velocity, level }) => {
+      const { duck, kick, play } = await openPump(pump)
+
+      play(kick.id, 3, { velocity })
+
+      const [dip, recovery] = moves(duck)
+      expect(dip!.time).toBe(3)
+      expect(dip!.value).toBeCloseTo(level)
+      // Back up from shortly after the hit
+      expect(recovery!.value).toBe(1)
+      expect(recovery!.time).toBeGreaterThan(3)
+      expect(recovery!.time).toBeLessThan(3.05)
+    },
+  )
+
+  it('is not triggered by another track', async () => {
+    const { duck, snare, play } = await openPump()
+
+    play(snare.id, 1)
+
+    expect(duck.gain.events).toEqual([])
+  })
+
+  it.each([
+    { tempo: 60, quarter: 1 },
+    { tempo: 150, quarter: 0.4 },
+  ])('comes back within a quarter note at $tempo bpm', async ({ tempo, quarter }) => {
+    const { duck, kick, play } = await openPump()
+    const target = vi.spyOn(duck.gain, 'setTargetAtTime')
+
+    play(kick.id, 1, { tempo })
+
+    const [, , dipConstant] = target.mock.calls[0]!
+    const [, , recoveryConstant] = target.mock.calls[1]!
+    expect(dipConstant).toBeLessThan(0.01)
+    expect(recoveryConstant).toBeCloseTo(quarter / 5)
+  })
+
+  it('goes on while the kick is muted', async () => {
+    const { duck, kick, play, update } = await openPump()
+    kick.muted = true
+    update()
+
+    play(kick.id, 1)
+
+    expect(duck.gain.events).toHaveLength(2)
+  })
+
+  it('goes on while a solo silences the kick', async () => {
+    const { duck, kick, snare, play, solo } = await openPump()
+    solo(snare.id)
+
+    play(kick.id, 1)
+
+    expect(duck.gain.events).toHaveLength(2)
+  })
+
+  it('schedules nothing at 0, and leaves a dip under way to recover', async () => {
+    const { duck, kick, play, set } = await openPump(0)
+
+    play(kick.id, 1)
+    expect(duck.gain.events).toEqual([])
+
+    set(0.5)
+    play(kick.id, 2)
+    const underWay = moves(duck)
+    set(0)
+    play(kick.id, 3)
+
+    expect(underWay).toHaveLength(2)
+    expect(moves(duck)).toEqual(underWay)
+  })
+
+  it('cancels the dips to come on Stop, and goes back to 1', async () => {
+    const { engine, context, duck, kick, play } = await openPump()
+    play(kick.id, 1)
+    play(kick.id, 2)
+    context.currentTime = 1.5
+
+    engine.stop()
+
+    expect(moves(duck).filter(({ time }) => time >= 1.5)).toEqual([{ value: 1, time: 1.5 }])
   })
 })
 

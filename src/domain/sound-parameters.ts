@@ -72,6 +72,7 @@ export const TRACK_PARAMETERS = {
 export const COMPRESSION_PARAMETERS = {
   threshold: range({ label: 'THRESHOLD', default: -18, min: -60, max: 0, step: 0.1, unit: 'dB' }),
   ratio: range({ label: 'RATIO', default: 2, min: 1, max: 20, step: 1, unit: 'x' }),
+  // Has no knob: a groove keeps the value of its save or preset
   attack: range({ label: 'ATTACK', default: 0.01, min: 0, max: 1, step: 0.01, unit: 's' }),
   release: range({ label: 'RELEASE', default: 0.25, min: 0, max: 1, step: 0.01, unit: 's' }),
   // Not a parameter of the browser's compressor: the engine adds it behind the compressor
@@ -84,6 +85,8 @@ export const MASTER_PARAMETERS = {
   djFilter: range({ label: 'DJ FILTER', default: 0, min: -1, max: 1, step: 0.01 }),
   crackle: range({ label: 'CRACKLE', default: 0, min: 0, max: 1, step: 0.01 }),
   wobble: range({ label: 'WOBBLE', default: 0, min: 0, max: 1, step: 0.01 }),
+  // How far everything but the kick dips on every kick
+  pump: range({ label: 'PUMP', default: 0, min: 0, max: 1, step: 0.01 }),
 }
 
 type ValueOf<Parameter> = Parameter extends ChoiceParameter<infer Choice> ? Choice : number

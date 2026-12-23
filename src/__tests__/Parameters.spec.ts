@@ -68,14 +68,14 @@ const PAGES: Record<string, ([string, number, number] | null)[]> = {
   COMP: [
     ['threshold', -33, -20],
     ['ratio', 7, 9],
-    ['attack', 0.18, 0.5],
+    ['release', 0.19, 0.6],
     ['makeup', 2.5, 6],
   ],
   MASTER: [
     ['djFilter', 0.2, -0.5],
     ['crackle', 0.3, 0.7],
     ['wobble', 0.4, 0.8],
-    ['release', 0.19, 0.6],
+    ['pump', 0.6, 0.9],
   ],
 }
 
@@ -91,7 +91,7 @@ async function openPage(page: string) {
   const groups = GLOBAL_PAGES.includes(page)
     ? [state.value.compression, state.value.master]
     : [state.value.tracks[0]!]
-  // A global page can have knobs of both groups: read and write them as one set
+  // Both groups as one set, so that it shows when a knob changes a setting of the other group
   const settings: Record<string, unknown> = {}
   for (const group of groups as unknown as Record<string, unknown>[]) {
     for (const name of Object.keys(group)) {
@@ -190,9 +190,8 @@ describe('Parameters', () => {
   })
 
   it.each([
-    { page: 'COMP', params: ['THRESHOLD-33.0dB', 'RATIO7x', 'ATTACK0.18s', 'MAKEUP2.5dB'] },
-    // The display always has 4 places, like on the pages of a track with fewer knobs
-    { page: 'MASTER', params: ['DJ FILTER0.20', 'CRACKLE0.30', 'WOBBLE0.40', 'RELEASE0.19s'] },
+    { page: 'COMP', params: ['THRESHOLD-33.0dB', 'RATIO7x', 'RELEASE0.19s', 'MAKEUP2.5dB'] },
+    { page: 'MASTER', params: ['DJ FILTER0.20', 'CRACKLE0.30', 'WOBBLE0.40', 'PUMP0.60'] },
   ])('shows the settings of the $page page, with units', async ({ page, params }) => {
     const { wrapper } = await openPage(page)
 
@@ -348,12 +347,12 @@ describe('Parameters', () => {
     it.each([
       { page: 'COMP', setting: 'threshold', index: 0, value: -50, changes: true },
       { page: 'COMP', setting: 'ratio', index: 1, value: 15, changes: true },
-      { page: 'COMP', setting: 'attack', index: 2, value: 0.9, changes: false },
+      { page: 'COMP', setting: 'release', index: 2, value: 0.9, changes: false },
       { page: 'COMP', setting: 'makeup', index: 3, value: 6, changes: true },
       { page: 'MASTER', setting: 'djFilter', index: 0, value: -0.9, changes: false },
       { page: 'MASTER', setting: 'crackle', index: 1, value: 0.9, changes: false },
       { page: 'MASTER', setting: 'wobble', index: 2, value: 0.9, changes: false },
-      { page: 'MASTER', setting: 'release', index: 3, value: 0.9, changes: false },
+      { page: 'MASTER', setting: 'pump', index: 3, value: 0.9, changes: false },
     ])('changes with $setting: $changes', async ({ page, setting, index, value, changes }) => {
       const { wrapper, knobs, settings } = await openPage(page)
       const points = () => wrapper.find('.wave .curve').attributes('points')

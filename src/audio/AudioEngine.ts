@@ -10,6 +10,7 @@ import { KNEE_DB, LOOKAHEAD_SECONDS, makeupGainDb, toLinear } from '@/audio/comp
 import { glide, TrackChannel, type Hit, type Voice } from '@/audio/TrackChannel.ts'
 import { CracklePlayer } from '@/audio/CracklePlayer.ts'
 import { DjFilter } from '@/audio/DjFilter.ts'
+import { Pump } from '@/audio/Pump.ts'
 import { TapeWobble } from '@/audio/TapeWobble.ts'
 import { sampleLibrary } from '@/audio/SampleLibrary.ts'
 import bitcrusherUrl from '@/audio/Bitcrusher.ts?worker&url'
@@ -43,6 +44,8 @@ interface Output {
   context: AudioContext
   /** Where tracks and reverb come together. */
   music: GainNode
+  /** In front of `music`, for all but the kick. */
+  pump: Pump
   /** Between `music` and `master`. */
   wobble: TapeWobble
   /** Where the crackle joins the music. */
@@ -58,7 +61,7 @@ interface Output {
   afterAnalyser: AnalyserNode
   /** What `readMix` fills and returns, so that measuring every frame makes no garbage. */
   measured: { before: Float32Array<ArrayBuffer>; after: Float32Array<ArrayBuffer> }
-  /** The one reverb all tracks send into. Its output goes into `music`. */
+  /** The one reverb all tracks send into. Its output goes into `pump`. */
   reverb: ConvolverNode
 }
 
@@ -93,6 +96,7 @@ class AudioEngine {
 
     this.updateCompressor(this.output, state.compression)
     this.output.wobble.set(state.master.wobble)
+    this.output.pump.set(state.master.pump)
     this.output.djFilter.set(state.master.djFilter)
     this.output.crackle.setLevel(state.master.crackle)
     this.updateChannels(this.output, state)
@@ -122,10 +126,14 @@ class AudioEngine {
     return true
   }
 
-  /** Stops all samples and the crackle, and cancels a `start` that is not ready yet. Echoes and reverb ring out. */
+  /**
+   * Stops all samples and the crackle, ends the pump, and cancels a `start` that is not ready yet.
+   * Echoes and reverb ring out.
+   */
   stop(): void {
     this.startAttempt++
     this.output?.crackle.stop()
+    this.output?.pump.stop()
 
     for (const channel of this.channels.values()) {
       channel.voice?.release(this.currentTime)
@@ -144,6 +152,12 @@ class AudioEngine {
 
     const voice = channel.play(hit)
     if (chokeGroup) this.chokeVoices.set(chokeGroup, voice)
+
+    // Also when the kick is muted: the channel plays it, and only its mute silences it
+    if (this.state!.tracks.some((track) => track.id === trackId && track.type === 'kick')) {
+      // With a channel there is an output
+      this.output!.pump.kick(time, hit.velocity, hit.tempo)
+    }
   }
 
   /** Lets the sounding hits follow a new tempo from `time`. Call it in time order with `playSample`. */
@@ -196,13 +210,15 @@ class AudioEngine {
       const djFilter = new DjFilter(context, master, [compressor, lookahead])
 
       // One convolver for all tracks: one per track is too much work for slower phones
+      const pump = new Pump(context, music)
       const reverb = context.createConvolver()
       reverb.buffer = createReverbImpulse(context)
-      reverb.connect(music)
+      reverb.connect(pump.input)
 
       this.output = {
         context,
         music,
+        pump,
         // Connects `music` to `master`
         wobble: new TapeWobble(context, music, master),
         master,
@@ -245,10 +261,7 @@ class AudioEngine {
     }
   }
 
-  private updateChannels(
-    { context, music, reverb }: Output,
-    { tracks, tempo, soloedTrackIds }: AudibleState,
-  ): void {
+  private updateChannels(output: Output, { tracks, tempo, soloedTrackIds }: AudibleState): void {
     const trackIds = new Set(tracks.map((track) => track.id))
     for (const [id, channel] of this.channels) {
       if (trackIds.has(id)) continue
@@ -272,7 +285,7 @@ class AudioEngine {
         // Until the new sample is there, the track keeps playing its old one, and a ringing hit rings out
         if (!channel) continue
       } else if (!channel) {
-        channel = new TrackChannel(context, sample, reverb, music)
+        channel = createChannel(output, track, sample)
         this.channels.set(track.id, channel)
       } else {
         channel.sample = sample
@@ -293,6 +306,15 @@ class AudioEngine {
     await this.crusherLoading
     this.crusherLoaded = true
   }
+}
+
+/** The kick goes around the pump. A track keeps its type, so its way out is chosen once. */
+function createChannel(
+  { context, music, pump, reverb }: Output,
+  { type }: Track,
+  sample: AudioBuffer,
+): TrackChannel {
+  return new TrackChannel(context, sample, reverb, type === 'kick' ? music : pump.input)
 }
 
 function createAnalyser(context: AudioContext): AnalyserNode {

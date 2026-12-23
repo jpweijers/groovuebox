@@ -5,13 +5,14 @@ const HOUSE_SOUND = { swing: 55, swingDivision: 16 } as const
 
 /**
  * Lo-fi house: dusty, jazzy and warm, around a loop of eight bars in G minor. The hats shuffle, the
- * dull clap drags a little, a smoky sax answers, and the compressor works hard enough to make it all
- * pump gently.
+ * dull clap drags a little, a smoky sax answers, and the compressor and the pump make it all
+ * breathe with the kick.
  */
 export const house: Preset = {
   name: 'House',
   folder: 'house',
   tempo: 115,
+  master: { pump: 0.4 },
   compression: { threshold: -26, ratio: 4, release: 0.15, makeup: 6 },
   tracks: {
     kick: {

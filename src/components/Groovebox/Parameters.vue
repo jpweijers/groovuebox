@@ -44,11 +44,15 @@ const pages = computed<Page[]>(() => [
   { name: 'Sound II', knobs: trackKnobs('delay', 'delayFeedback', 'delayDivision') },
   { name: 'ENV', knobs: trackKnobs('attack', 'hold', 'decay') },
   { name: 'CRUSH', knobs: trackKnobs('bitDepth', 'sampleRateReduction') },
-  { name: 'COMP', global: true, knobs: compressionKnobs('threshold', 'ratio', 'attack', 'makeup') },
+  {
+    name: 'COMP',
+    global: true,
+    knobs: compressionKnobs('threshold', 'ratio', 'release', 'makeup'),
+  },
   {
     name: 'MASTER',
     global: true,
-    knobs: [...masterKnobs('djFilter', 'crackle', 'wobble'), ...compressionKnobs('release')],
+    knobs: masterKnobs('djFilter', 'crackle', 'wobble', 'pump'),
   },
   { name: 'Timing', knobs: trackKnobs('swing', 'swingDivision', 'offset', 'bars') },
 ])

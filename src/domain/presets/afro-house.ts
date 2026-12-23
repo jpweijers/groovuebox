@@ -12,6 +12,7 @@ export const afroHouse: Preset = {
   name: 'Afro House',
   folder: 'afro-house',
   tempo: 122,
+  master: { pump: 0.25 },
   tracks: {
     kick: {
       steps: 'x---x---x---x---',

@@ -4,6 +4,7 @@ export const techno: Preset = {
   name: 'Techno',
   folder: 'techno',
   tempo: 130,
+  master: { pump: 0.5 },
   tracks: {
     kick: {
       steps: 'x---x---x---x---',

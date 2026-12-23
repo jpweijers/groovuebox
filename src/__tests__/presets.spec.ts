@@ -222,7 +222,7 @@ describe('the master effects of a preset', () => {
   it('go to their defaults with a preset that leaves them out', () => {
     const state = { ...createGroovebox(), master: toMaster({ djFilter: 0.8, crackle: 0.4 }) }
 
-    expect(applyPreset(state, presetNamed('House')).master).toEqual(toMaster())
+    expect(applyPreset(state, presetNamed('Jazz')).master).toEqual(toMaster())
   })
 
   it.each(['Boom Bap', 'Trip Hop'])('turn the crackle on with %s, and off with House', (name) => {
@@ -231,5 +231,22 @@ describe('the master effects of a preset', () => {
     expect(crackling.master.crackle).toBeLessThanOrEqual(0.5)
 
     expect(applyPreset(crackling, presetNamed('House')).master.crackle).toBe(0)
+  })
+
+  it.each(['House', 'Techno', 'Afro House'])(
+    'turn the pump on with %s, and off with Jazz',
+    (name) => {
+      const pumping = applyPreset(createGroovebox(), presetNamed(name))
+      expect(pumping.master.pump).toBeGreaterThan(0)
+
+      expect(applyPreset(pumping, presetNamed('Jazz')).master.pump).toBe(0)
+    },
+  )
+
+  it('pump more lightly with Afro House than with House and Techno', () => {
+    const pump = (name: string) => applyPreset(createGroovebox(), presetNamed(name)).master.pump
+
+    expect(pump('Afro House')).toBeLessThan(pump('House'))
+    expect(pump('Afro House')).toBeLessThan(pump('Techno'))
   })
 })

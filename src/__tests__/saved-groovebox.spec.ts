@@ -64,13 +64,31 @@ describe('parseGroovebox', () => {
     expect(parseGroovebox(JSON.stringify(old))).toEqual({ ...saved, master: toMaster() })
   })
 
+  it('keeps the groove of a save without a pump, which gets 0', () => {
+    const saved = recognizable()
+    const { pump: _pump, ...master } = { ...saved.master, crackle: 0.4 }
+
+    expect(parseGroovebox(JSON.stringify({ ...saved, master }))).toEqual({
+      ...saved,
+      master: { ...master, pump: 0 },
+    })
+  })
+
+  it("keeps the compressor's attack, which has no knob", () => {
+    const saved = recognizable()
+    saved.compression.attack = 0.18
+
+    expect(parseGroovebox(JSON.stringify(saved)).compression.attack).toBe(0.18)
+  })
+
   it('brings saved master effects back within their limits', () => {
-    const saved = { ...recognizable(), master: { djFilter: -7, crackle: 7, wobble: 7 } }
+    const saved = { ...recognizable(), master: { djFilter: -7, crackle: 7, wobble: 7, pump: 7 } }
 
     expect(parseGroovebox(JSON.stringify(saved)).master).toMatchObject({
       djFilter: -1,
       crackle: 1,
       wobble: 1,
+      pump: 1,
     })
   })
 

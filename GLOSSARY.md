@@ -4,11 +4,13 @@
 
 **Channel**: the effects chain a track plays through, from crusher to mute. Defined in `src/audio/TrackChannel.ts`. Every track with a sample has its own channel, and all channels come together in the master effects and the compressor.
 
-**Master effect**: an effect on the whole mix with one knob, between the channels and the compressor, like the DJ filter, the crackle and the wobble. At neutral it takes no audio work. Its setting is in `master`, saved with the groove and set by presets.
+**Master effect**: an effect on the whole mix with one knob, between the channels and the compressor, like the DJ filter, the crackle, the wobble and the pump. At neutral it takes no audio work, except for the pump, which leaves one gain in the path. Its setting is in `master`, saved with the groove and set by presets.
 
 **Playback**: whether the groovebox is playing, which step it is on, and the hits sounding right now. It moves on its own while playing and is never saved. Solo is not part of playback.
 
 **Preset**: a complete groove built into the code: tempo, steps per track and optional sound parameters, matched to tracks by track type. The first preset in `PRESETS` is the starting groove. Reset goes back to the current preset, which the state keeps by name. Each has its own file in `src/domain/presets/`, and `src/domain/presets.ts` lists them in order.
+
+**Pump**: the master effect that makes all other tracks and the reverb dip on every kick and come back in time with the tempo, also while the kick is muted or silenced by a solo. The kick itself doesn't dip, and neither does the crackle. Defined in `src/audio/Pump.ts`.
 
 **Sample library**: loads each sample once, without an AudioContext, and remembers which samples failed to load until the next Play. The engine plays from it and the display draws from it. Defined in `src/audio/SampleLibrary.ts`.
 

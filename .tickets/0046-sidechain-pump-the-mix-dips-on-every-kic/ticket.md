@@ -1,7 +1,7 @@
 ---
 id: 46
 title: "Sidechain pump: the mix dips on every kick"
-status: spec'd
+status: done
 created: 2026-12-23
 updated: 2026-12-23
 ---
