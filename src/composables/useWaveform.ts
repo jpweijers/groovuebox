@@ -4,12 +4,13 @@ import {
   computeApproximateWaveform,
   computeWaveform,
   displaySeconds,
-  hitSeconds,
+  hitEnd,
   makeWaveformCopies,
   type WaveformCopies,
   type WaveformSample,
   type WaveformSettings,
 } from '@/audio/waveform.ts'
+import { playedSeconds } from '@/domain/current-hit.ts'
 import type { CurrentHit } from '@/domain/groovebox-state.interface.ts'
 import type { Track } from '@/domain/track.interface.ts'
 import { throttlePerFrame } from '@/composables/throttlePerFrame.ts'
@@ -33,7 +34,8 @@ const EXACT_DELAY_MS = 200
  *   track or a sample, while the sample loads and when it fails to load. While the settings of a
  *   sample longer than 1 second change, they're approximate.
  * - `lit`: how many bars, counted from the left, are at full brightness. While a hit plays, the
- *   rest are dim, and more light up as the hit goes by. Without a hit, or when it has ended, all are.
+ *   rest are dim, and more light up as the hit goes by, faster or slower with the tempo if the hit
+ *   follows it. Without a hit, or when it has ended, all are.
  *
  * This is the only code that turns a sample into bars.
  */
@@ -65,13 +67,15 @@ export function useWaveform(
     { immediate: true },
   )
 
-  function elapsedSeconds(current: CurrentHit): number {
-    return Math.max(0, now.value - current.startedAt) / 1000
-  }
-
   function isOver(): boolean {
     const current = toValue(hit)
-    return !current || !sample.value || elapsedSeconds(current) >= hitSeconds(sample.value, current)
+    if (!current || !sample.value) return true
+
+    const { sampleSeconds, envelopeSeconds } = hitEnd(sample.value, current)
+    return (
+      playedSeconds(current, now.value) >= sampleSeconds ||
+      (now.value - current.startedAt) / 1000 >= envelopeSeconds
+    )
   }
 
   watch(
@@ -167,7 +171,9 @@ export function useWaveform(
     const current = toValue(hit)
     if (!current || !sample.value || isOver()) return BAR_COUNT
 
-    return Math.floor((elapsedSeconds(current) / displaySeconds(sample.value)) * BAR_COUNT)
+    return Math.floor(
+      (playedSeconds(current, now.value) / displaySeconds(sample.value)) * BAR_COUNT,
+    )
   })
 
   return { bars, lit }

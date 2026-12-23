@@ -146,6 +146,13 @@ class AudioEngine {
     if (chokeGroup) this.chokeVoices.set(chokeGroup, voice)
   }
 
+  /** Lets the sounding hits follow a new tempo from `time`. Call it in time order with `playSample`. */
+  changeTempo(tempo: number, time: number): void {
+    for (const channel of this.channels.values()) {
+      channel.voice?.changeTempo(tempo, time)
+    }
+  }
+
   /**
    * Measures the mix. Gives null before the first `start`: it creates no `AudioContext`.
    * Every call fills and returns the same two arrays: read them right away, and don't keep them.

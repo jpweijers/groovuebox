@@ -76,14 +76,19 @@ function envelopeOf({
   return { attackEnd, holdEnd, decayEnd }
 }
 
-/** How long a hit of the sample is heard, in seconds: until the sample or its decay ends. */
-export function hitSeconds(
+/**
+ * When a hit of the sample ends, whichever comes first: after `sampleSeconds` of its sample, counted
+ * at the preset's tempo, or `envelopeSeconds` after it started, whatever the tempo.
+ */
+export function hitEnd(
   { channels, sampleRate }: WaveformSample,
   settings: Pick<WaveformSettings, 'pitch' | 'attack' | 'hold' | 'decay'>,
-): number {
+): { sampleSeconds: number; envelopeSeconds: number } {
   const rate = Math.pow(2, settings.pitch / 12)
-  const sampleSeconds = (channels[0]?.length ?? 0) / sampleRate / rate
-  return Math.min(sampleSeconds, envelopeOf(settings).decayEnd)
+  return {
+    sampleSeconds: (channels[0]?.length ?? 0) / sampleRate / rate,
+    envelopeSeconds: envelopeOf(settings).decayEnd,
+  }
 }
 
 /** How long the display's width lasts in seconds: the whole sample at normal pitch. */

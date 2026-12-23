@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { PRESETS } from '@/domain/presets.ts'
 import { installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
 import { installFakeTickWorker } from './fakeWorker'
@@ -25,8 +26,9 @@ async function mountGlobal() {
   const { useGroovebox } = await import('@/composables/useGroovebox.ts')
   const { default: Global } = await import('@/components/Groovebox/Global.vue')
 
-  const { state } = useGroovebox()
-  state.value.tempo = 90
+  const groovebox = useGroovebox()
+  const { state } = groovebox
+  groovebox.setBpm(90)
 
   const wrapper = mount(Global)
   const knob = wrapper.get('.knob').element as HTMLElement
@@ -35,7 +37,7 @@ async function mountGlobal() {
   knob.hasPointerCapture = vi.fn(() => true)
   knob.releasePointerCapture = vi.fn()
 
-  return { state, knob }
+  return { groovebox, state, knob }
 }
 
 describe('Global tempo knob', () => {
@@ -50,7 +52,14 @@ describe('Global tempo knob', () => {
     expect(state.value.tempo).toBe(130)
   })
 
-  it('returns to 90 on a double tap', async () => {
+  function doubleTap(knob: Element): void {
+    for (let tap = 0; tap < 2; tap++) {
+      pointer(knob, 'pointerdown', 75)
+      pointer(knob, 'pointerup', 75)
+    }
+  }
+
+  it("returns to the preset's tempo on a double tap", async () => {
     const { state, knob } = await mountGlobal()
 
     pointer(knob, 'pointerdown', 100)
@@ -58,11 +67,20 @@ describe('Global tempo knob', () => {
     pointer(knob, 'pointerup', 75)
     expect(state.value.tempo).toBe(130)
 
-    pointer(knob, 'pointerdown', 75)
-    pointer(knob, 'pointerup', 75)
-    pointer(knob, 'pointerdown', 75)
-    pointer(knob, 'pointerup', 75)
-    expect(state.value.tempo).toBe(90)
+    doubleTap(knob)
+    expect(state.value.tempo).toBe(PRESETS[0]!.tempo)
+  })
+
+  it('returns to the tempo of another preset once that is chosen', async () => {
+    const { groovebox, state, knob } = await mountGlobal()
+
+    groovebox.nextPreset()
+    groovebox.setBpm(200)
+    await nextTick()
+    expect(PRESETS[1]!.tempo).not.toBe(PRESETS[0]!.tempo)
+
+    doubleTap(knob)
+    expect(state.value.tempo).toBe(PRESETS[1]!.tempo)
   })
 })
 

@@ -3,6 +3,7 @@ import {
   type TrackParameterName,
   type TrackParameters,
 } from '@/domain/sound-parameters.ts'
+import { tempoSpeed } from '@/domain/tempo.ts'
 import type { TimeDivision } from '@/domain/time-division.interface.ts'
 
 /** The filter's Q, in dB, which is what a Web Audio lowpass filter takes. */
@@ -24,9 +25,18 @@ export interface Hit {
   time: number
   velocity: number
   pitch: number
+  /** The tempo when the hit starts. */
+  tempo: number
+  /** The tempo at which its sample plays at its own speed, or `null` if it ignores the tempo. */
+  presetTempo: number | null
   attack: number
   hold: number
   decay: number
+}
+
+/** How many times as fast as its sample a hit plays, from its pitch and the tempo. */
+function playbackSpeed({ pitch, presetTempo }: Hit, tempo: number): number {
+  return tempoSpeed(presetTempo, tempo) * Math.pow(2, pitch / 12)
 }
 
 /** One hit of a sample. */
@@ -36,7 +46,19 @@ export class Voice {
     private readonly source: AudioBufferSourceNode,
     /** Fades the hit out when it's cut off, on top of its envelope, which it leaves alone. */
     private readonly releaseGain: GainNode,
-  ) {}
+    private readonly hit: Hit,
+  ) {
+    source.playbackRate.setValueAtTime(playbackSpeed(hit, hit.tempo), hit.time)
+  }
+
+  /**
+   * Plays on at the speed of a new tempo from `time`, if the hit follows the tempo. Without a
+   * glide: that would make a loop drift off the drums.
+   */
+  changeTempo(tempo: number, time: number): void {
+    if (this.hit.presetTempo === null) return
+    this.source.playbackRate.setValueAtTime(playbackSpeed(this.hit, tempo), time)
+  }
 
   /**
    * Fades out just in time to be silent at `stopTime`. Cancelling the envelope's decay ramp instead
@@ -152,12 +174,12 @@ export class TrackChannel {
     if (this.mute.gain.value !== muteGain) this.mute.gain.value = muteGain
   }
 
-  play({ time, velocity, pitch, attack, hold, decay }: Hit): Voice {
+  play(hit: Hit): Voice {
+    const { time, velocity, attack, hold, decay } = hit
     this.voice?.release(time)
 
     const source = this.context.createBufferSource()
     source.buffer = this.sample
-    source.playbackRate.setValueAtTime(Math.pow(2, pitch / 12), time)
 
     const gain = this.context.createGain()
     const safeVelocity = Math.min(1, Math.max(0, velocity))
@@ -182,7 +204,7 @@ export class TrackChannel {
       source.stop(decayEnd)
     }
 
-    this.voice = new Voice(this.context, source, releaseGain)
+    this.voice = new Voice(this.context, source, releaseGain, hit)
     return this.voice
   }
 

@@ -4,7 +4,7 @@ import {
   computeApproximateWaveform,
   computeWaveform,
   displaySeconds,
-  hitSeconds,
+  hitEnd,
   makeWaveformCopies,
   type WaveformSample,
   type WaveformSettings,
@@ -388,18 +388,19 @@ describe('how long a sample lasts', () => {
     expect(displaySeconds(empty)).toBe(0)
   })
 
-  it('lasts for a hit until its attack, hold and decay have passed', () => {
+  it('ends a hit when its attack, hold and decay have passed', () => {
     const shape = { pitch: 0, attack: 100, hold: 200, decay: 300 }
 
-    expect(hitSeconds(second, shape)).toBeCloseTo(0.6)
+    expect(hitEnd(second, shape).envelopeSeconds).toBeCloseTo(0.6)
     // At the maximum decay there is no fade, so nothing ends the hit early
-    expect(hitSeconds(second, { ...shape, decay: 2_000 })).toBe(1)
+    expect(hitEnd(second, { ...shape, decay: 2_000 }).envelopeSeconds).toBe(Infinity)
   })
 
-  it('follows the pitch for a hit, and ends early with a short decay', () => {
-    expect(hitSeconds(second, { pitch: 0, attack: 2, hold: 0, decay: 2_000 })).toBe(1)
-    expect(hitSeconds(second, { pitch: 12, attack: 2, hold: 0, decay: 2_000 })).toBe(0.5)
-    expect(hitSeconds(second, { pitch: 0, attack: 2, hold: 0, decay: 200 })).toBeCloseTo(0.202)
-    expect(hitSeconds(empty, { pitch: 0, attack: 2, hold: 0, decay: 2_000 })).toBe(0)
+  it('ends a hit with its sample, which the pitch shortens', () => {
+    const envelope = { attack: 2, hold: 0, decay: 2_000 }
+
+    expect(hitEnd(second, { ...envelope, pitch: 0 }).sampleSeconds).toBe(1)
+    expect(hitEnd(second, { ...envelope, pitch: 12 }).sampleSeconds).toBe(0.5)
+    expect(hitEnd(empty, { ...envelope, pitch: 0 }).sampleSeconds).toBe(0)
   })
 })

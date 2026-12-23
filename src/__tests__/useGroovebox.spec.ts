@@ -4,9 +4,11 @@ import { createGroovebox } from '@/domain/create.ts'
 import { PRESETS, presetSampleUrl } from '@/domain/presets.ts'
 import { toCompression, toTrackParameters } from '@/domain/sound-parameters.ts'
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
+import type { Track } from '@/domain/track.interface.ts'
 import {
   FakeAudioContext,
   type FakeGain,
+  type FakeSource,
   installFakeStorage,
   installFakeWebAudio,
   isHeard,
@@ -740,6 +742,10 @@ describe('the current hits', () => {
         attack: 40,
         hold: 50,
         decay: 500,
+        presetTempo: null,
+        speed: 1,
+        speedSince: expect.any(Number),
+        playedBefore: 0,
       },
     })
   })
@@ -949,5 +955,231 @@ describe('starting the sound', () => {
     await groovebox.play()
     expect(groovebox.state.value.isPlaying).toBe(true)
     expect(FakeAudioContext.current.sources).toHaveLength(1)
+  })
+})
+
+describe('varispeed', () => {
+  const PRESET_TEMPO = PRESETS[0]!.tempo
+
+  /** The playback rate of the first hit of each of the eight tracks, T01 first. */
+  async function firstSpeeds({ tempo = PRESET_TEMPO, pitch = 0, preset = PRESETS[0]!.name } = {}) {
+    groovebox = await openWith(
+      savedGroovebox((state) => {
+        Object.assign(state, { tempo, preset })
+        for (const track of state.tracks) {
+          Object.assign(track, { sampleUrl: state.tracks[0]!.sampleUrl, pitch, offset: 0 })
+          track.steps.forEach((step, index) => (step.active = index === 0))
+        }
+      }),
+    )
+    await groovebox.play()
+
+    return FakeAudioContext.current.sources
+      .filter((source) => !source.loop)
+      .map((source) => source.playbackRate.events[0]!.value)
+  }
+
+  it("leaves the speed to PITCH at the preset's tempo", async () => {
+    expect(await firstSpeeds()).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
+    groovebox!.stop()
+
+    FakeAudioContext.instances = []
+    expect(await firstSpeeds({ pitch: 12 })).toEqual([2, 2, 2, 2, 2, 2, 2, 2])
+  })
+
+  it('plays T05–T08 twice as fast at double the tempo, and T01–T04 as before', async () => {
+    expect(await firstSpeeds({ tempo: PRESET_TEMPO * 2 })).toEqual([1, 1, 1, 1, 2, 2, 2, 2])
+  })
+
+  it('multiplies the speed of PITCH and tempo', async () => {
+    expect(await firstSpeeds({ tempo: PRESET_TEMPO * 2, pitch: 12 })).toEqual([
+      2, 2, 2, 2, 4, 4, 4, 4,
+    ])
+  })
+
+  it("measures the tempo against the current preset's", async () => {
+    const { name, tempo } = PRESETS[1]!
+    expect(tempo).not.toBe(PRESET_TEMPO)
+
+    expect(await firstSpeeds({ preset: name, tempo })).toEqual([1, 1, 1, 1, 1, 1, 1, 1])
+  })
+
+  it("measures it against the first preset's tempo when the preset's name is unknown", async () => {
+    expect(await firstSpeeds({ preset: 'Gone', tempo: PRESET_TEMPO * 2 })).toEqual([
+      1, 1, 1, 1, 2, 2, 2, 2,
+    ])
+  })
+
+  describe('a sounding hit', () => {
+    const STEP = 60 / PRESET_TEMPO / 4
+
+    /** Plays one track at the preset's tempo, with a hit on the first step of every fourth bar. */
+    async function playLoop(index: number, settings: Partial<Track> = {}) {
+      groovebox = await openWith(
+        savedGroovebox((state) => {
+          state.tracks.forEach((track, trackIndex) => {
+            track.steps.forEach((step, stepIndex) => {
+              step.active = trackIndex === index && stepIndex === 0
+            })
+          })
+          Object.assign(state.tracks[index]!, { pitch: 0, offset: 0, bars: 4, ...settings })
+        }),
+      )
+      await groovebox.play()
+      return { groovebox, hits: () => context().sources.filter((source) => !source.loop) }
+    }
+
+    const context = () => FakeAudioContext.current
+
+    function listen(seconds: number) {
+      const end = context().currentTime + seconds
+      while (context().currentTime < end) {
+        context().currentTime += 0.025
+        vi.advanceTimersByTime(25)
+      }
+    }
+
+    const speeds = (source: FakeSource) => source.playbackRate.events.map(({ value }) => value)
+
+    /** How many seconds of its sample a hit has played at `end`. */
+    function playedSeconds(source: FakeSource, end: number): number {
+      const changes = source.playbackRate.events
+      return changes.reduce((played, { value, time }, index) => {
+        const until = changes[index + 1]?.time ?? end
+        return played + value * (until - time)
+      }, 0)
+    }
+
+    it('changes speed at the next scheduled step', async () => {
+      const { groovebox, hits } = await playLoop(4)
+      listen(STEP * 2.5)
+
+      groovebox.setBpm(PRESET_TEMPO * 2)
+      listen(STEP * 2)
+
+      const { events } = hits()[0]!.playbackRate
+      expect(events.map(({ value }) => value)).toEqual([1, 2])
+      const steps = (events[1]!.time - hits()[0]!.startedAt!) / STEP
+      // Two and a half steps in, step 3 is still to come, and it is scheduled at most 0.1 s ahead
+      expect(steps).toBeCloseTo(3)
+    })
+
+    it('plays a four-bar loop exactly once in 64 steps while the tempo turns', async () => {
+      const { groovebox, hits } = await playLoop(4)
+
+      for (const tempo of [90, 163, 240, 240, 40, 61, 100]) {
+        listen(0.33)
+        groovebox.setBpm(tempo)
+      }
+      for (let tries = 0; hits().length < 2 && tries < 100; tries++) listen(0.5)
+
+      const [loop, next] = hits()
+      expect(speeds(loop!)).toHaveLength(7)
+      expect(playedSeconds(loop!, next!.startedAt!)).toBeCloseTo(64 * STEP, 6)
+    })
+
+    it('misses no change when it starts before its step', async () => {
+      const { groovebox, hits } = await playLoop(4, { offset: -100, bars: 1 })
+      listen(STEP * 14.2)
+
+      // Its second hit is due 100 ms before the step at which the new tempo starts
+      while (context().currentTime < hits()[0]!.startedAt! + STEP * 16 - 0.19) {
+        listen(0.025)
+      }
+      groovebox.setBpm(PRESET_TEMPO * 2)
+      listen(STEP * 2)
+
+      const { startedAt, playbackRate } = hits()[1]!
+      expect(playbackRate.events.map(({ value }) => value)).toEqual([1, 2])
+      expect(playbackRate.events[1]!.time - startedAt!).toBeCloseTo(0.1)
+    })
+
+    it('starts at the tempo of its own time when it plays later than its step', async () => {
+      const { groovebox, hits } = await playLoop(4, { offset: 100, swing: 75, bars: 1 })
+      const { id } = groovebox.state.value.tracks[4]!
+      groovebox.toggleStep(id, 0)
+      groovebox.toggleStep(id, 2)
+      groovebox.stop()
+      context().sources.length = 0
+      await groovebox.play()
+
+      // Step 2 swings to a step later, plus 100 ms: past step 3, which brings the new tempo
+      listen(STEP * 2.2)
+      groovebox.setBpm(PRESET_TEMPO * 2)
+      listen(STEP * 3)
+
+      expect(speeds(hits()[0]!)).toEqual([2])
+    })
+
+    it('schedules nothing while the tempo stays the same', async () => {
+      const { groovebox, hits } = await playLoop(4)
+      listen(STEP * 4)
+
+      groovebox.setBpm(PRESET_TEMPO)
+      listen(STEP * 4)
+
+      expect(speeds(hits()[0]!)).toEqual([1])
+    })
+
+    it.each([0, 1, 2, 3])('keeps its speed on track index %i', async (index) => {
+      const { groovebox, hits } = await playLoop(index)
+      listen(STEP * 2)
+
+      groovebox.setBpm(PRESET_TEMPO * 2)
+      listen(STEP * 4)
+
+      expect(speeds(hits()[0]!)).toEqual([1])
+    })
+
+    it('tells the display the new speed when it is heard', async () => {
+      const { groovebox } = await playLoop(4)
+      listen(STEP * 2.5)
+      const current = () => groovebox.state.value.currentHits[groovebox.state.value.tracks[4]!.id]!
+      const { startedAt } = current()
+
+      groovebox.setBpm(PRESET_TEMPO * 2)
+      expect(current().speed).toBe(1)
+      listen(STEP * 2)
+
+      const { speed, speedSince, playedBefore, presetTempo } = current()
+      expect({ speed, presetTempo }).toEqual({ speed: 2, presetTempo: PRESET_TEMPO })
+      // At its own speed until then, which counts as far as it got
+      expect(playedBefore).toBeCloseTo((speedSince - startedAt) / 1000)
+      expect(playedBefore).toBeGreaterThan(STEP * 2.5)
+    })
+
+    it('starts the display at the speed of the tempo', async () => {
+      const { groovebox } = await playLoop(4)
+      groovebox.stop()
+      groovebox.setBpm(PRESET_TEMPO * 2)
+      await groovebox.play()
+      listen(STEP * 2)
+
+      expect(Object.values(groovebox.state.value.currentHits)).toEqual([
+        expect.objectContaining({ speed: 2, playedBefore: 0 }),
+      ])
+    })
+
+    it('keeps the PITCH it started with', async () => {
+      const { groovebox, hits } = await playLoop(4, { pitch: 12 })
+      listen(STEP * 2)
+
+      groovebox.setTrackParameter(groovebox.state.value.tracks[4]!.id, 'pitch', 0)
+      groovebox.setBpm(PRESET_TEMPO * 2)
+      listen(STEP * 4)
+
+      expect(speeds(hits()[0]!)).toEqual([2, 4])
+    })
+
+    it('follows the tempo of another preset, measured against its own', async () => {
+      const { groovebox, hits } = await playLoop(4)
+      listen(STEP * 2)
+
+      groovebox.nextPreset()
+      listen(STEP * 3)
+
+      expect(groovebox.state.value.tempo).toBe(PRESETS[1]!.tempo)
+      expect(speeds(hits()[0]!)).toEqual([1, PRESETS[1]!.tempo / PRESET_TEMPO])
+    })
   })
 })

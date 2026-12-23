@@ -1,7 +1,7 @@
 ---
 id: 45
 title: "Varispeed: loops, bass, chord and FX follow the tempo, like a turntable"
-status: spec'd
+status: done
 created: 2026-12-23
 updated: 2026-12-23
 ---
@@ -30,3 +30,5 @@ Out of scope: time-stretching that keeps the pitch, cutting loops into slices, a
 Considered (2026-12-23): real time-stretching keeps the key, but costs the most on the audio thread and is less playful. Slices per step keep the pitch too, but sound choppy when slowed down.
 
 Touches the same code as the envelope ticket (43): `TrackChannel.play` and the waveform.
+
+**Tried by ear (step 4, 2026-12-23):** "its fun and it works", said Jean-Paul after the try-out. Device and separate checks not noted. So the rest gets built.

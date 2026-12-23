@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BAR_COUNT } from '@/audio/waveform.ts'
+import { changeTempo } from '@/domain/current-hit.ts'
 import {
   FakeAudioContext,
   FakeOfflineAudioContext,
@@ -712,16 +713,29 @@ describe('Parameters', () => {
 
   describe('sweep', () => {
     async function openHit(shape: { attack?: number; hold?: number; decay?: number } = {}) {
-      const hit = { pitch: 0, attack: 2, hold: 0, decay: 2000, ...shape }
+      const envelope = { pitch: 0, attack: 2, hold: 0, decay: 2000, ...shape }
       const display = await openWaveformDisplay()
       // Only now: loading the sample needs real timers
       vi.useFakeTimers()
 
       const { groovebox } = display
       const trackId = groovebox.selectedTrack.value.id
-      const start = () => {
-        groovebox.state.value.currentHits[trackId] = { startedAt: performance.now(), ...hit }
+      /** Starts a hit that follows the tempo, at `speed` times its preset's. */
+      const start = (speed = 1) => {
+        const now = performance.now()
+        groovebox.state.value.currentHits[trackId] = {
+          ...envelope,
+          startedAt: now,
+          presetTempo: 100,
+          speed,
+          speedSince: now,
+          playedBefore: 0,
+        }
       }
+      const turnTo = (tempo: number) =>
+        changeTempo(groovebox.state.value.currentHits[trackId]!, tempo, performance.now())
+      /** How many bars the hit has gone by. */
+      const played = () => dimmed().filter((bar) => !bar).length
 
       const dimmed = () => display.wrapper.findAll('.wave i').map((bar) => bar.classes('dim'))
       const run = async (milliseconds: number) => {
@@ -729,7 +743,7 @@ describe('Parameters', () => {
         await nextTick()
       }
 
-      return { ...display, start, dimmed, run }
+      return { ...display, start, turnTo, played, dimmed, run }
     }
 
     // The fake sample lasts 100 ms
@@ -800,6 +814,83 @@ describe('Parameters', () => {
 
       await run(25)
       expect(dimmed()).toEqual(allBars(false))
+    })
+
+    describe('when the hit follows the tempo', () => {
+      /** Starts a hit, and lets `milliseconds` pass. */
+      async function openAfter(milliseconds: number, speed?: number) {
+        const display = await openHit()
+        display.start(speed)
+        await nextTick()
+        await display.run(milliseconds)
+        return display
+      }
+
+      it('moves the playhead twice as fast at double the tempo', async () => {
+        const { played } = await openAfter(32, 2)
+
+        expect(played()).toBe(Math.floor(BAR_COUNT * 0.64))
+      })
+
+      it('continues from where it was when the tempo changes halfway', async () => {
+        const { turnTo, played, run } = await openAfter(48)
+        const before = played()
+        expect(before).toBe(Math.floor(BAR_COUNT * 0.48))
+
+        turnTo(50)
+        await run(0)
+        expect(played()).toBe(before)
+
+        await run(32)
+        expect(played()).toBe(Math.floor(BAR_COUNT * 0.64))
+      })
+
+      it('stays lit until its slowed sample ends', async () => {
+        const { dimmed, run } = await openAfter(160, 0.5)
+        expect(dimmed().some((bar) => bar)).toBe(true)
+
+        await run(64)
+        expect(dimmed()).toEqual(allBars(false))
+      })
+
+      it('stays lit only until its envelope ends, which the tempo leaves alone', async () => {
+        const { start, dimmed, run } = await openHit({ decay: 40 })
+
+        start(0.5)
+        await nextTick()
+        await run(32)
+        expect(dimmed().some((bar) => bar)).toBe(true)
+
+        await run(16)
+        expect(dimmed()).toEqual(allBars(false))
+      })
+
+      it('shows the right place after selecting another track and back', async () => {
+        const { groovebox, turnTo, played, run } = await openAfter(32)
+
+        groovebox.selectTrack(1)
+        await flushPromises()
+        turnTo(200)
+        await run(16)
+        groovebox.selectTrack(0)
+        // Its sample is there already, but is read asynchronously
+        await run(0)
+        await run(16)
+
+        expect(played()).toBe(Math.floor(BAR_COUNT * 0.96))
+      })
+
+      it("doesn't compute the bars again for a new tempo", async () => {
+        const { groovebox, run } = await openAfter(16)
+        const waveform = await import('@/audio/waveform.ts')
+        const exact = vi.mocked(waveform.computeWaveform)
+        exact.mockClear()
+
+        groovebox.setBpm(200)
+        await run(32)
+
+        expect(exact).not.toHaveBeenCalled()
+      })
     })
 
     it('has all bars bright when the groovebox stops', async () => {

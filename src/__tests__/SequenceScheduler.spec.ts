@@ -38,6 +38,7 @@ function play(settings: Partial<Track>, activeSteps: number[], seconds = 1.9) {
 
   scheduler = new SequenceScheduler({
     getTempo: () => TEMPO,
+    getPresetTempo: () => TEMPO,
     getTracks: () => [track],
     onStep,
     onHit,
@@ -220,6 +221,7 @@ describe('SequenceScheduler', () => {
     function create(ticker: Ticker, track: Track) {
       scheduler = new SequenceScheduler({
         getTempo: () => TEMPO,
+        getPresetTempo: () => TEMPO,
         getTracks: () => [track],
         onStep,
         onHit,

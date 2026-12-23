@@ -10,14 +10,15 @@ import { TEMPO } from '@/domain/tempo.ts'
 /** Long enough that a bump doesn't wipe the groove, short enough not to feel like waiting. */
 const RESET_HOLD_MS = 500
 
-const { state, setBpm, play, stop, resetAllTracks, resetToStartingGroove } = useGroovebox()
+const { state, presetTempo, setBpm, play, stop, resetAllTracks, resetToStartingGroove } =
+  useGroovebox()
 </script>
 <template>
   <HardwareSection class="global" title="Global">
     <HardwareLCD class="tempo">{{ state.tempo }}</HardwareLCD>
     <HardwareEncoder
       :model-value="state.tempo"
-      :default-value="TEMPO.default"
+      :default-value="presetTempo"
       :min="TEMPO.min"
       :max="TEMPO.max"
       :step="1"

@@ -12,4 +12,6 @@
 
 **Sample library**: loads each sample once, without an AudioContext, and remembers which samples failed to load until the next Play. The engine plays from it and the display draws from it. Defined in `src/audio/SampleLibrary.ts`.
 
+**Varispeed**: perc, bass, chord and FX speed up and slow down with the tempo, and their pitch with it, like a turntable's pitch slider. Kick, snare and hats don't. The speed is the tempo divided by the tempo of the preset the hit started in, on top of its PITCH.
+
 **Track type**: what a track is for: kick, snare, closed hat, open hat, perc, bass, chord or FX. Every track has one, and every genre uses the same 8 types in the same order, so T01 is always the kick. The type sets the track's label and choke group. Defined in `src/domain/track-types.ts`.

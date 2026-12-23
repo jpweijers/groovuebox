@@ -1,7 +1,8 @@
 import { createGroovebox } from '@/domain/create.ts'
 import { PRESETS, applyPreset } from '@/domain/presets.ts'
 import { parseGroovebox } from '@/domain/saved-groovebox.ts'
-import { toAllowedTempo } from '@/domain/tempo.ts'
+import { tempoSpeed, toAllowedTempo } from '@/domain/tempo.ts'
+import { changeTempo } from '@/domain/current-hit.ts'
 import type {
   GrooveBoxState,
   PersistedState,
@@ -72,14 +73,25 @@ const selectedTrack = computed<Track>(
   () => persistedState.value.tracks[persistedState.value.selectedTrack]!,
 )
 
+/** Where the current preset is in `PRESETS`. A name that is no longer there counts as the first. */
+function currentPresetIndex(): number {
+  return Math.max(
+    0,
+    PRESETS.findIndex((preset) => preset.name === persistedState.value.preset),
+  )
+}
+
+const presetTempo = computed(() => PRESETS[currentPresetIndex()]!.tempo)
+
 const scheduler = new SequenceScheduler({
   ticker: createWorkerTicker(SCHEDULER_INTERVAL_MS),
   getTempo: () => persistedState.value.tempo,
+  getPresetTempo: () => presetTempo.value,
   getTracks: () => persistedState.value.tracks,
   onStep: (step: number) => {
     runtimeState.value.currentStep = step
   },
-  onHit: ({ trackId, chokeGroup, pitch, attack, hold, decay }) => {
+  onHit: ({ trackId, chokeGroup, pitch, attack, hold, decay, tempo, presetTempo }) => {
     const hits = runtimeState.value.currentHits
 
     // The engine cuts off the others in the group at this moment too
@@ -89,7 +101,22 @@ const scheduler = new SequenceScheduler({
       }
     }
 
-    hits[trackId] = { startedAt: performance.now(), pitch, attack, hold, decay }
+    const startedAt = performance.now()
+    hits[trackId] = {
+      startedAt,
+      pitch,
+      attack,
+      hold,
+      decay,
+      presetTempo,
+      speed: tempoSpeed(presetTempo, tempo),
+      speedSince: startedAt,
+      playedBefore: 0,
+    }
+  },
+  onTempo: (tempo) => {
+    const now = performance.now()
+    for (const hit of Object.values(runtimeState.value.currentHits)) changeTempo(hit, tempo, now)
   },
 })
 
@@ -144,14 +171,6 @@ export function useGroovebox() {
       currentHits: {},
       soloedTrackIds: [],
     }
-  }
-
-  /** Where the current preset is in `PRESETS`. A name that is no longer there counts as the first. */
-  function currentPresetIndex(): number {
-    return Math.max(
-      0,
-      PRESETS.findIndex((preset) => preset.name === persistedState.value.preset),
-    )
   }
 
   /**
@@ -256,6 +275,7 @@ export function useGroovebox() {
 
   return {
     state,
+    presetTempo,
     selectedTrack,
     selectTrack,
     toggleStep,
