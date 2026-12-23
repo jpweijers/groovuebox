@@ -77,7 +77,7 @@ const scheduler = new SequenceScheduler({
   onStep: (step: number) => {
     runtimeState.value.currentStep = step
   },
-  onHit: ({ trackId, chokeGroup, pitch, decay }) => {
+  onHit: ({ trackId, chokeGroup, pitch, attack, hold, decay }) => {
     const hits = runtimeState.value.currentHits
 
     // The engine cuts off the others in the group at this moment too
@@ -87,7 +87,7 @@ const scheduler = new SequenceScheduler({
       }
     }
 
-    hits[trackId] = { startedAt: performance.now(), pitch, decay }
+    hits[trackId] = { startedAt: performance.now(), pitch, attack, hold, decay }
   },
 })
 

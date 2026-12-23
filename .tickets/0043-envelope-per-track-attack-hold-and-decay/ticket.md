@@ -1,7 +1,7 @@
 ---
 id: 43
 title: "Envelope per track: attack, hold and decay"
-status: spec'd
+status: done
 created: 2026-12-23
 updated: 2026-12-23
 ---
@@ -14,3 +14,5 @@ Add ATTACK and HOLD next to DECAY, on a page of their own. This suits one-shot s
 The display calculates the envelope itself, in an exact and an approximate version (`src/audio/waveform.ts`), so both have to follow.
 
 Built before the master effects ticket, which adds its knobs to the pages as this ticket leaves them.
+
+**Check by hand (step 4, 2026-12-23):** Jean-Paul reported all four points OK, with the page buttons in two rows of 4: the buttons, knobs and steps are usable, a long attack fades in, HOLD is audible on a bass and a chord, and nothing clicks while the knobs turn. The devices weren't named.

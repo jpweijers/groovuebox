@@ -110,6 +110,8 @@ export function useWaveform(
   const settings = [
     setting('volume'),
     setting('pitch'),
+    setting('attack'),
+    setting('hold'),
     setting('decay'),
     setting('distortion'),
     setting('filter'),
@@ -125,8 +127,10 @@ export function useWaveform(
       return
     }
 
-    const { volume, pitch, decay, distortion, filter, bitDepth, sampleRateReduction } = current
-    const values = { volume, pitch, decay, distortion, filter, bitDepth, sampleRateReduction }
+    const { volume, pitch, attack, hold, decay, distortion, filter } = current
+    const { bitDepth, sampleRateReduction } = current
+    const sound = { volume, pitch, attack, hold, decay }
+    const values = { ...sound, distortion, filter, bitDepth, sampleRateReduction }
     const { copies } = sample.value
     const heights =
       exact || !copies

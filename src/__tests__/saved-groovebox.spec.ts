@@ -28,6 +28,16 @@ describe('parseGroovebox', () => {
     expect(parseGroovebox(JSON.stringify(saved))).toEqual(saved)
   })
 
+  it('loads a save without ATTACK and HOLD with their defaults', () => {
+    const saved = recognizable()
+    const old = {
+      ...saved,
+      tracks: saved.tracks.map(({ attack: _a, hold: _h, ...track }) => track),
+    }
+
+    expect(parseGroovebox(JSON.stringify(old))).toEqual(saved)
+  })
+
   it("gives every track its preset's current sample, whatever the save names", () => {
     const saved = recognizable()
     const old = {

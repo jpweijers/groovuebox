@@ -37,8 +37,9 @@ const { state, selectedTrack, setTrackParameter, setCompressionParameter } = use
 
 const pages = computed<Page[]>(() => [
   { name: 'Mix', knobs: trackKnobs('volume', 'pan', 'reverb') },
-  { name: 'Sound I', knobs: trackKnobs('pitch', 'filter', 'decay', 'distortion') },
+  { name: 'Sound I', knobs: trackKnobs('pitch', 'filter', 'distortion') },
   { name: 'Sound II', knobs: trackKnobs('delay', 'delayFeedback', 'delayDivision') },
+  { name: 'ENV', knobs: trackKnobs('attack', 'hold', 'decay') },
   { name: 'CRUSH', knobs: trackKnobs('bitDepth', 'sampleRateReduction') },
   {
     name: 'COMP I',
@@ -195,7 +196,7 @@ const mix = computed(() => (page.value.global ? toMixPoints(columns.value) : und
 
 .pages {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 12px;
 }
 </style>

@@ -43,8 +43,12 @@ const PAGES: Record<string, ([string, number, number] | null)[]> = {
   'Sound I': [
     ['pitch', 3, 5],
     ['filter', 1234, 999],
-    ['decay', 777, 888],
     ['distortion', 0.14, 0.5],
+  ],
+  ENV: [
+    ['attack', 40, 120],
+    ['hold', 250, 600],
+    ['decay', 777, 888],
   ],
   'Sound II': [
     ['delay', 0.15, 0.5],
@@ -159,6 +163,16 @@ describe('Parameters', () => {
   })
 
   it.each([
+    { page: 'Sound I', labels: ['PITCH', 'FILTER', 'DRIVE', ''] },
+    { page: 'ENV', labels: ['ATTACK', 'HOLD', 'DECAY', ''] },
+  ])('has $labels on the $page page', async ({ page, labels }) => {
+    const { wrapper } = await openPage(page)
+    const params = wrapper.findAll('.display__params span').map((param) => param.text())
+
+    expect(params.map((param) => param.replace(/[\d.-]+$/, ''))).toEqual(labels)
+  })
+
+  it.each([
     { page: 'COMP I', params: ['THRESHOLD-33.0dB', 'RATIO7x', 'ATTACK0.18s', 'MAKEUP2.5dB'] },
     // The display always has 4 places, like on the pages of a track with fewer knobs
     { page: 'COMP II', params: ['RELEASE0.19s', '', '', ''] },
@@ -223,13 +237,14 @@ describe('Parameters', () => {
     },
   )
 
-  it('has 7 page buttons, with both COMP pages between CRUSH and Timing', async () => {
+  it('has 8 page buttons, with ENV after both Sound pages and both COMP pages before Timing', async () => {
     const { wrapper } = await openPage('Mix')
 
     expect(wrapper.findAll('.pages button').map((button) => button.text().trim())).toEqual([
       'Mix',
       'Sound I',
       'Sound II',
+      'ENV',
       'CRUSH',
       'COMP I',
       'COMP II',
@@ -523,6 +538,26 @@ describe('Parameters', () => {
       expect(computeWaveform).toHaveBeenCalledTimes(2)
     })
 
+    it('recomputes when ATTACK or HOLD turns', async () => {
+      const { groovebox, bars, nextFrame } = await openWithFrames()
+      const track = groovebox.state.value.tracks[0]!
+      const turn = async (changes: Partial<typeof track>) => {
+        Object.assign(track, changes)
+        await nextTick()
+        await nextFrame()
+      }
+
+      // The middle of the 100 ms sample is a quarter of the way up a 200 ms attack
+      await turn({ attack: 200 })
+      expect(bars()[MIDDLE]).toBeCloseTo(12.5, 0)
+
+      await turn({ attack: 2, decay: 10 })
+      expect(bars()[MIDDLE]).toBeCloseTo(0)
+
+      await turn({ hold: 2_000 })
+      expect(bars()[MIDDLE]).toBeCloseTo(50)
+    })
+
     it('recomputes at once for a new sample, also within a frame', async () => {
       const { groovebox, bars, computeWaveform } = await openWithFrames()
       groovebox.state.value.tracks[0]!.volume = 0.9
@@ -656,7 +691,8 @@ describe('Parameters', () => {
   })
 
   describe('sweep', () => {
-    async function openHit(hit: { pitch: number; decay: number } = { pitch: 0, decay: 2000 }) {
+    async function openHit(shape: { attack?: number; hold?: number; decay?: number } = {}) {
+      const hit = { pitch: 0, attack: 2, hold: 0, decay: 2000, ...shape }
       const display = await openWaveformDisplay()
       // Only now: loading the sample needs real timers
       vi.useFakeTimers()
@@ -723,7 +759,7 @@ describe('Parameters', () => {
     })
 
     it('has all bars bright when the decay has ended', async () => {
-      const { start, dimmed, run } = await openHit({ pitch: 0, decay: 20 })
+      const { start, dimmed, run } = await openHit({ decay: 20 })
 
       start()
       await nextTick()
@@ -731,6 +767,18 @@ describe('Parameters', () => {
       expect(dimmed().some((bar) => bar)).toBe(true)
 
       await run(30)
+      expect(dimmed()).toEqual(allBars(false))
+    })
+
+    it('keeps the hit going through its attack and hold', async () => {
+      const { start, dimmed, run } = await openHit({ attack: 20, hold: 30, decay: 20 })
+
+      start()
+      await nextTick()
+      await run(55)
+      expect(dimmed().some((bar) => bar)).toBe(true)
+
+      await run(25)
       expect(dimmed()).toEqual(allBars(false))
     })
 

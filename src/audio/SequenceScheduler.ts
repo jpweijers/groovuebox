@@ -104,6 +104,8 @@ export class SequenceScheduler {
         chokeGroup: track.chokeGroup,
         velocity: step.velocity,
         pitch: track.pitch,
+        attack: track.attack,
+        hold: track.hold,
         decay: track.decay,
       }
 

@@ -47,6 +47,9 @@ export const TRACK_PARAMETERS = {
     step: 1,
     scale: 'log',
   }),
+  // The minimum is short enough to sound immediate, and long enough not to click
+  attack: range({ label: 'ATTACK', default: 2, min: 2, max: 500, step: 1 }),
+  hold: range({ label: 'HOLD', default: 0, min: 0, max: 2_000, step: 1 }),
   // At its maximum, samples ring out in full
   decay: range({ label: 'DECAY', default: 2_000, min: 0, max: 2_000, step: 1 }),
   distortion: range({ label: 'DRIVE', default: 0, min: 0, max: 1, step: 0.01 }),

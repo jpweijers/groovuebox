@@ -1,5 +1,5 @@
 import { TRACK_PARAMETERS } from '@/domain/sound-parameters.ts'
-import { ATTACK_SECONDS, FILTER_Q, createDistortionCurve } from '@/audio/TrackChannel.ts'
+import { FILTER_Q, createDistortionCurve } from '@/audio/TrackChannel.ts'
 
 export const BAR_COUNT = 254
 
@@ -13,6 +13,8 @@ export interface WaveformSample {
 export interface WaveformSettings {
   volume: number
   pitch: number
+  attack: number
+  hold: number
   decay: number
   distortion: number
   filter: number
@@ -53,20 +55,35 @@ const TABLE_BITS = 13
 /** Where the envelope ends up when a hit has decayed. Same as the channel's. */
 const DECAY_FLOOR = 0.0001
 
-/** When the decay has silenced a hit. Never, at the maximum: samples then ring out in full. */
-function decaySeconds(decay: number): number {
-  return decay < TRACK_PARAMETERS.decay.max
-    ? Math.max(decay / 1000, ATTACK_SECONDS + 0.001)
-    : Infinity
+/** When the stages of a hit's envelope end, in seconds from its start. */
+interface Envelope {
+  attackEnd: number
+  holdEnd: number
+  /** When the decay has silenced the hit. Never, at the maximum: samples then ring out in full. */
+  decayEnd: number
+}
+
+/** The same stages as the channel's. */
+function envelopeOf({
+  attack,
+  hold,
+  decay,
+}: Pick<WaveformSettings, 'attack' | 'hold' | 'decay'>): Envelope {
+  const attackEnd = attack / 1000
+  const holdEnd = attackEnd + hold / 1000
+  const decayEnd =
+    decay < TRACK_PARAMETERS.decay.max ? holdEnd + Math.max(decay / 1000, 0.001) : Infinity
+  return { attackEnd, holdEnd, decayEnd }
 }
 
 /** How long a hit of the sample is heard, in seconds: until the sample or its decay ends. */
 export function hitSeconds(
   { channels, sampleRate }: WaveformSample,
-  { pitch, decay }: Pick<WaveformSettings, 'pitch' | 'decay'>,
+  settings: Pick<WaveformSettings, 'pitch' | 'attack' | 'hold' | 'decay'>,
 ): number {
-  const sampleSeconds = (channels[0]?.length ?? 0) / sampleRate / Math.pow(2, pitch / 12)
-  return Math.min(sampleSeconds, decaySeconds(decay))
+  const rate = Math.pow(2, settings.pitch / 12)
+  const sampleSeconds = (channels[0]?.length ?? 0) / sampleRate / rate
+  return Math.min(sampleSeconds, envelopeOf(settings).decayEnd)
 }
 
 /** How long the display's width lasts in seconds: the whole sample at normal pitch. */
@@ -86,7 +103,8 @@ export function computeWaveform(sample: WaveformSample, settings: WaveformSettin
 
   const duration = length / sampleRate
   const rate = Math.pow(2, settings.pitch / 12)
-  const decayEnd = decaySeconds(settings.decay)
+  const shaping = envelopeOf(settings)
+  const { decayEnd } = shaping
 
   const curve = settings.distortion > 0 ? createDistortionCurve(settings.distortion) : null
   const levels = 2 ** (settings.bitDepth - 1)
@@ -106,7 +124,7 @@ export function computeWaveform(sample: WaveformSample, settings: WaveformSettin
 
     let sum = 0
     for (const channel of channels) sum += channel[frame]!
-    const decayed = (sum / channels.length) * envelope(time, decayEnd)
+    const decayed = (sum / channels.length) * envelope(time, shaping)
 
     // Crusher: holds one value for `reduction` output frames, rounded to the bit depth
     const group = Math.floor(frame / rate / reduction)
@@ -199,7 +217,8 @@ export function computeApproximateWaveform(
 
   const duration = length / sampleRate
   const rate = Math.pow(2, settings.pitch / 12)
-  const decayEnd = decaySeconds(settings.decay)
+  const shaping = envelopeOf(settings)
+  const { decayEnd } = shaping
 
   const curve = settings.distortion > 0 ? createDistortionCurve(settings.distortion) : null
   const levels = 2 ** (settings.bitDepth - 1)
@@ -210,7 +229,7 @@ export function computeApproximateWaveform(
 
   // What the envelope, the crusher and the drive make of a value
   function effects(value: number, time: number): number {
-    const decayed = value * envelope(time, decayEnd)
+    const decayed = value * envelope(time, shaping)
     const crushed = Math.round(Math.min(1, Math.max(-1, decayed)) * levels) / levels
     return curve ? shape(curve, crushed) : crushed
   }
@@ -225,7 +244,7 @@ export function computeApproximateWaveform(
     const bar = barOf(time)
     if (time >= decayEnd || bar >= BAR_COUNT) return
 
-    const decayed = value * envelope(time, decayEnd)
+    const decayed = value * envelope(time, shaping)
     const crushed = Math.round(Math.min(1, Math.max(-1, decayed)) * levels) / levels
     const height = Math.abs(curve ? shape(curve, crushed) : crushed) * settings.volume
     if (height > bars[bar]!) bars[bar] = height
@@ -251,14 +270,17 @@ export function computeApproximateWaveform(
       filtered.set(averaged.subarray(0, count))
     }
 
-    const attack = Math.min(count, Math.ceil((ATTACK_SECONDS - firstTime) / step))
-    for (let i = 0; i < attack; i++) filtered[i]! *= envelope(firstTime + i * step, decayEnd)
+    const { attackEnd, holdEnd } = shaping
+    const attack = Math.min(count, Math.ceil((attackEnd - firstTime) / step))
+    for (let i = 0; i < attack; i++) filtered[i]! *= envelope(firstTime + i * step, shaping)
 
     if (decayEnd !== Infinity) {
       // The decay takes off the same part each step, so it needs no power per value
-      const fade = envelope(ATTACK_SECONDS + step, decayEnd)
-      let gain = envelope(firstTime + attack * step, decayEnd)
-      for (let i = attack; i < count; i++) {
+      // The held values in between stay as they are
+      const held = Math.max(attack, Math.min(count, Math.ceil((holdEnd - firstTime) / step)))
+      const fade = envelope(holdEnd + step, shaping)
+      let gain = envelope(firstTime + held * step, shaping)
+      for (let i = held; i < count; i++) {
         filtered[i]! *= gain
         gain *= fade
       }
@@ -337,12 +359,12 @@ export function computeApproximateWaveform(
   return bars
 }
 
-/** The gain of the hit's envelope: a short attack, then an exponential decay. */
-function envelope(time: number, decayEnd: number): number {
-  if (time < ATTACK_SECONDS) return time / ATTACK_SECONDS
-  if (decayEnd === Infinity) return 1
+/** The gain of the hit's envelope: up in the attack, then held, then an exponential decay. */
+function envelope(time: number, { attackEnd, holdEnd, decayEnd }: Envelope): number {
+  if (time < attackEnd) return time / attackEnd
+  if (time <= holdEnd || decayEnd === Infinity) return 1
 
-  const progress = (time - ATTACK_SECONDS) / (decayEnd - ATTACK_SECONDS)
+  const progress = (time - holdEnd) / (decayEnd - holdEnd)
   return Math.pow(DECAY_FLOOR, progress)
 }
 

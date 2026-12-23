@@ -148,6 +148,14 @@ describe('SequenceScheduler', () => {
       expect(onHit).toHaveBeenCalledWith(expect.objectContaining({ time: 0.1 }))
     })
 
+    it('carries the pitch and envelope of the track', () => {
+      play({ pitch: 3, attack: 40, hold: 50, decay: 600 }, [0], 0.2)
+
+      expect(onHit).toHaveBeenCalledWith(
+        expect.objectContaining({ pitch: 3, attack: 40, hold: 50, decay: 600 }),
+      )
+    })
+
     it('tells which track was hit', () => {
       play({ id: 'kick' }, [0], 0.2)
 

@@ -21,6 +21,8 @@ function sample(fill: (frame: number, length: number) => number, right?: Float32
 const settings = {
   volume: TRACK_PARAMETERS.volume.default,
   pitch: TRACK_PARAMETERS.pitch.default,
+  attack: TRACK_PARAMETERS.attack.default,
+  hold: TRACK_PARAMETERS.hold.default,
   decay: TRACK_PARAMETERS.decay.default,
   distortion: TRACK_PARAMETERS.distortion.default,
   filter: TRACK_PARAMETERS.filter.default,
@@ -107,8 +109,33 @@ describe('computeWaveform', () => {
     )
 
     expect(bars[0]).toBeGreaterThan(0.5)
-    // The source has stopped after 0.2 s of the 1 s sample
-    expect(bars.slice(Math.ceil(BAR_COUNT * 0.2)).every((bar) => bar === 0)).toBe(true)
+    // The source has stopped after 0.202 s of the 1 s sample: the attack and then the decay
+    expect(bars.slice(Math.ceil(BAR_COUNT * 0.202)).every((bar) => bar === 0)).toBe(true)
+  })
+
+  it('lowers the first bars with a long attack', () => {
+    const bars = computeWaveform(
+      sample(() => 0.8),
+      { ...settings, attack: 500 },
+    )
+
+    expect(bars[0]).toBeLessThan(0.05)
+    // Halfway up, a quarter of the way along
+    expect(bars[63]).toBeCloseTo(0.4, 1)
+    expect(bars[200]).toBeCloseTo(0.8)
+  })
+
+  it('stays at full height while the hit is held, then decays', () => {
+    const bars = computeWaveform(
+      sample(() => 0.8),
+      { ...settings, attack: 100, hold: 300, decay: 200 },
+    )
+
+    // Held from 0.1 to 0.4 s, silent from 0.6 s
+    for (const bar of bars.slice(26, 101)) expect(bar).toBeCloseTo(0.8)
+    expect(bars[127]).toBeLessThan(0.02)
+    expect(bars[127]).toBeGreaterThan(0)
+    expect(Math.max(...bars.slice(153))).toBe(0)
   })
 
   it('returns no bars for an empty sample', () => {
@@ -245,6 +272,10 @@ describe('computeApproximateWaveform', () => {
     { decay: 50, distortion: 1, bitDepth: 2 },
     { volume: 0.8, pitch: -5, decay: 1_200, distortion: 0.7, bitDepth: 6 },
     { pitch: 12, decay: 20, distortion: 1, bitDepth: 1 },
+    { attack: 500 },
+    { hold: 1_000, decay: 500 },
+    { attack: 300, hold: 2_000, decay: 100 },
+    { attack: 100, hold: 700, decay: 1_200, pitch: -5 },
   ]
 
   it.each(cases)('stays close to the exact run with %o', (changes) => {
@@ -292,6 +323,26 @@ describe('computeApproximateWaveform', () => {
     expect(average).toBeLessThanOrEqual(0.05)
   })
 
+  it.each([
+    { filter: 1_000, attack: 500 },
+    { filter: 1_000, hold: 500, decay: 200 },
+    { filter: 1_000, attack: 100, hold: 300, decay: 200, pitch: 5 },
+    { sampleRateReduction: 32, attack: 100, hold: 300, decay: 200 },
+  ])('follows the envelope closely on a steady sample with %o', (changes) => {
+    const steady = {
+      channels: [new Float32Array(2 * SAMPLE_RATE).fill(0.8)],
+      sampleRate: SAMPLE_RATE,
+    }
+    const values = { ...settings, ...changes }
+
+    const { worst } = difference(
+      computeApproximateWaveform(makeWaveformCopies(steady)!, values),
+      computeWaveform(steady, values),
+    )
+
+    expect(worst).toBeLessThanOrEqual(0.05)
+  })
+
   it('averages left and right', () => {
     const left = new Float32Array(2 * SAMPLE_RATE).fill(0.5)
     const right = new Float32Array(2 * SAMPLE_RATE).fill(-0.5)
@@ -337,10 +388,18 @@ describe('how long a sample lasts', () => {
     expect(displaySeconds(empty)).toBe(0)
   })
 
+  it('lasts for a hit until its attack, hold and decay have passed', () => {
+    const shape = { pitch: 0, attack: 100, hold: 200, decay: 300 }
+
+    expect(hitSeconds(second, shape)).toBeCloseTo(0.6)
+    // At the maximum decay there is no fade, so nothing ends the hit early
+    expect(hitSeconds(second, { ...shape, decay: 2_000 })).toBe(1)
+  })
+
   it('follows the pitch for a hit, and ends early with a short decay', () => {
-    expect(hitSeconds(second, { pitch: 0, decay: 2_000 })).toBe(1)
-    expect(hitSeconds(second, { pitch: 12, decay: 2_000 })).toBe(0.5)
-    expect(hitSeconds(second, { pitch: 0, decay: 200 })).toBe(0.2)
-    expect(hitSeconds(empty, { pitch: 0, decay: 2_000 })).toBe(0)
+    expect(hitSeconds(second, { pitch: 0, attack: 2, hold: 0, decay: 2_000 })).toBe(1)
+    expect(hitSeconds(second, { pitch: 12, attack: 2, hold: 0, decay: 2_000 })).toBe(0.5)
+    expect(hitSeconds(second, { pitch: 0, attack: 2, hold: 0, decay: 200 })).toBeCloseTo(0.202)
+    expect(hitSeconds(empty, { pitch: 0, attack: 2, hold: 0, decay: 2_000 })).toBe(0)
   })
 })

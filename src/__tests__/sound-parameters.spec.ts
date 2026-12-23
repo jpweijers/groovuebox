@@ -44,6 +44,23 @@ describe('sound parameters', () => {
     expect(toTrackParameters({ pitch: 5 })).toEqual({ ...toTrackParameters(), pitch: 5 })
   })
 
+  it('makes ATTACK 2 to 500 ms and HOLD 0 to 2000 ms, both at their minimum by default', () => {
+    expect(TRACK_PARAMETERS.attack).toMatchObject({
+      label: 'ATTACK',
+      default: 2,
+      min: 2,
+      max: 500,
+      step: 1,
+    })
+    expect(TRACK_PARAMETERS.hold).toMatchObject({
+      label: 'HOLD',
+      default: 0,
+      min: 0,
+      max: 2_000,
+      step: 1,
+    })
+  })
+
   it('makes make-up gain 0 to 24 dB, off by default', () => {
     expect(COMPRESSION_PARAMETERS.makeup).toMatchObject({
       label: 'MAKEUP',

@@ -52,6 +52,8 @@ describe('changing a sample', () => {
         time,
         velocity: 1,
         pitch: 0,
+        attack: 2,
+        hold: 0,
         decay: 2_000,
       })
     const lastBuffer = () => FakeAudioContext.current.sources.slice(-1)[0]!.buffer
@@ -105,6 +107,8 @@ describe('changing a sample', () => {
         time: 1,
         velocity: 1,
         pitch: 0,
+        attack: 2,
+        hold: 0,
         decay: 2_000,
       })
 
@@ -150,6 +154,8 @@ describe('changing a sample', () => {
         time: 1,
         velocity: 1,
         pitch: 0,
+        attack: 2,
+        hold: 0,
         decay: 2_000,
       })
     hit()
@@ -352,7 +358,16 @@ describe('releasing a decaying hit', () => {
     audioEngine.update({ ...state, soloedTrackIds: [] })
     await audioEngine.start()
     const hit = (trackId: string, chokeGroup: ChokeGroup, time: number) =>
-      audioEngine.playSample({ trackId, chokeGroup, time, velocity: 1, pitch: 0, decay: 200 })
+      audioEngine.playSample({
+        trackId,
+        chokeGroup,
+        time,
+        velocity: 1,
+        pitch: 0,
+        attack: 2,
+        hold: 0,
+        decay: 200,
+      })
     return { state, hit }
   }
 
@@ -375,7 +390,7 @@ describe('releasing a decaying hit', () => {
     expect(envelope.gain.events).toContainEqual({
       method: 'exponentialRampToValueAtTime',
       value: 0.0001,
-      time: 1.2,
+      time: expect.closeTo(1.202, 4),
     })
     expect(release.gain.events).toEqual([
       { method: 'setValueAtTime', value: 1, time: expect.closeTo(1.12) },
@@ -397,7 +412,7 @@ describe('releasing a decaying hit', () => {
     expect(envelope.gain.events).toContainEqual({
       method: 'exponentialRampToValueAtTime',
       value: 0.0001,
-      time: 1.2,
+      time: expect.closeTo(1.202, 4),
     })
     expect(release.gain.events).toEqual([
       { method: 'setValueAtTime', value: 1, time: expect.closeTo(1.12) },
@@ -616,13 +631,78 @@ async function openKick() {
       time: context.currentTime,
       velocity: 1,
       pitch: 0,
+      attack: 2,
+      hold: 0,
       decay: 2_000,
     })
     return context.sources[context.sources.length - 1]!
   }
   const remove = () => audioEngine.update({ ...state, tracks: [], soloedTrackIds: [] })
-  return { context, master, change, drive, hit, remove }
+  return { context, master, change, drive, hit, remove, engine: audioEngine, kickId: kick.id }
 }
+
+describe('the envelope', () => {
+  /** Plays one hit of the kick at 1 s, and gives the nodes it plays through. */
+  async function play(shape: { attack: number; hold: number; decay: number }, cutAt?: number) {
+    const { context, kickId, engine } = await openKick()
+    const hit = (time: number) =>
+      engine.playSample({
+        trackId: kickId,
+        chokeGroup: null,
+        time,
+        velocity: 0.8,
+        pitch: 0,
+        ...shape,
+      })
+    hit(1)
+    if (cutAt !== undefined) hit(cutAt)
+    const source = context.sources[0]!
+    const envelope = source.outputs[0] as FakeGain
+    const release = envelope.outputs[0] as FakeGain
+    return { source, envelope, release }
+  }
+
+  it('rises in ATTACK, stays up for HOLD and then fades out in DECAY', async () => {
+    const { source, envelope } = await play({ attack: 100, hold: 200, decay: 300 })
+
+    expect(envelope.gain.events).toEqual([
+      { method: 'setValueAtTime', value: 0, time: 1 },
+      { method: 'linearRampToValueAtTime', value: 0.8, time: 1.1 },
+      { method: 'setValueAtTime', value: 0.8, time: expect.closeTo(1.3) },
+      { method: 'exponentialRampToValueAtTime', value: 0.0001, time: expect.closeTo(1.6) },
+    ])
+    expect(source.stoppedAt).toBeCloseTo(1.6)
+  })
+
+  it('takes at least 1 ms to fade out', async () => {
+    const { source } = await play({ attack: 2, hold: 0, decay: 0 })
+
+    expect(source.stoppedAt).toBeCloseTo(1.003, 4)
+  })
+
+  it('lets the sample ring out at the maximum DECAY, whatever HOLD is', async () => {
+    const { source, envelope } = await play({ attack: 100, hold: 200, decay: 2_000 })
+
+    expect(envelope.gain.events).toEqual([
+      { method: 'setValueAtTime', value: 0, time: 1 },
+      { method: 'linearRampToValueAtTime', value: 0.8, time: 1.1 },
+    ])
+    expect(source.stoppedAt).toBeNull()
+  })
+
+  it.each([
+    { during: 'attack', cutAt: 1.05 },
+    { during: 'hold', cutAt: 1.2 },
+  ])('fades a hit cut off during its $during through the release gain', async ({ cutAt }) => {
+    const { source, release } = await play({ attack: 100, hold: 200, decay: 300 }, cutAt)
+
+    expect(release.gain.events).toEqual([
+      { method: 'setValueAtTime', value: 1, time: expect.closeTo(cutAt - 0.005) },
+      { method: 'linearRampToValueAtTime', value: 0, time: cutAt },
+    ])
+    expect(source.stoppedAt).toBe(cutAt)
+  })
+})
 
 describe('skipping the distortion', () => {
   it('leaves the distortion out of the path at drive 0', async () => {

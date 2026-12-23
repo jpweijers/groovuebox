@@ -5,7 +5,6 @@ import {
 } from '@/domain/sound-parameters.ts'
 import type { TimeDivision } from '@/domain/time-division.interface.ts'
 
-export const ATTACK_SECONDS = 0.002
 /** The filter's Q, in dB, which is what a Web Audio lowpass filter takes. */
 export const FILTER_Q = 0.7
 const RELEASE_SECONDS = 0.005
@@ -23,6 +22,8 @@ export interface Hit {
   time: number
   velocity: number
   pitch: number
+  attack: number
+  hold: number
   decay: number
 }
 
@@ -149,7 +150,7 @@ export class TrackChannel {
     if (this.mute.gain.value !== muteGain) this.mute.gain.value = muteGain
   }
 
-  play({ time, velocity, pitch, decay }: Hit): Voice {
+  play({ time, velocity, pitch, attack, hold, decay }: Hit): Voice {
     this.voice?.release(time)
 
     const source = this.context.createBufferSource()
@@ -159,7 +160,8 @@ export class TrackChannel {
     const gain = this.context.createGain()
     const safeVelocity = Math.min(1, Math.max(0, velocity))
     gain.gain.setValueAtTime(0, time)
-    gain.gain.linearRampToValueAtTime(safeVelocity, time + ATTACK_SECONDS)
+    const attackEnd = time + attack / 1000
+    gain.gain.linearRampToValueAtTime(safeVelocity, attackEnd)
 
     const releaseGain = this.context.createGain()
 
@@ -169,8 +171,11 @@ export class TrackChannel {
     source.start(time)
 
     if (decay < TRACK_PARAMETERS.decay.max) {
-      const decayEnd = time + Math.max(decay / 1000, ATTACK_SECONDS + 0.001)
+      const holdEnd = attackEnd + hold / 1000
+      const decayEnd = holdEnd + Math.max(decay / 1000, 0.001)
 
+      // A ramp starts at the event before it: without this one, the hold would be part of the fade
+      gain.gain.setValueAtTime(safeVelocity, holdEnd)
       gain.gain.exponentialRampToValueAtTime(0.0001, decayEnd)
       source.stop(decayEnd)
     }
@@ -218,7 +223,7 @@ export class TrackChannel {
   /**
    * Sends a sound parameter to the effects chain, which keeps it until it changes.
    * `null`: not part of that chain. The scheduler reads the current value for every hit,
-   * to decide when it plays (swing, offset, bars) or how that one hit sounds (pitch, decay).
+   * to decide when it plays (swing, offset, bars) or how that one hit sounds (pitch, envelope).
    */
   private readonly setters: {
     [Name in TrackParameterName]: ((value: TrackParameters[Name]) => void) | null
@@ -227,6 +232,8 @@ export class TrackChannel {
     pan: (value) => this.glide(this.panner.pan, value),
     reverb: (value) => this.glide(this.reverbSend.gain, Math.sin(value * Math.PI * 0.5)),
     pitch: null,
+    attack: null,
+    hold: null,
     filter: (value) =>
       this.glide(this.filter.frequency, Math.min(this.context.sampleRate / 2, value)),
     decay: null,

@@ -706,6 +706,8 @@ describe('the current hits', () => {
       savedGroovebox(({ tracks }) => {
         tracks[0]!.steps[0]!.active = true
         tracks[0]!.pitch = 12
+        tracks[0]!.attack = 40
+        tracks[0]!.hold = 50
         tracks[0]!.decay = 500
       }),
     )
@@ -719,6 +721,8 @@ describe('the current hits', () => {
       [groovebox.state.value.tracks[0]!.id]: {
         startedAt: expect.any(Number),
         pitch: 12,
+        attack: 40,
+        hold: 50,
         decay: 500,
       },
     })

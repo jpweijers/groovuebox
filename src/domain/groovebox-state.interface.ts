@@ -15,6 +15,8 @@ export interface CurrentHit {
   /** `performance.now()` at the moment the hit was heard. */
   startedAt: number
   pitch: number
+  attack: number
+  hold: number
   decay: number
 }
 
