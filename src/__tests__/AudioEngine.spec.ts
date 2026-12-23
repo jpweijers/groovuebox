@@ -33,7 +33,7 @@ beforeEach(() => installFakeWebAudio())
 afterEach(() => vi.unstubAllGlobals())
 
 describe('changing a sample', () => {
-  const NEW_URL = '/samples/house/HS_KCK_Round_01.wav'
+  const NEW_URL = '/samples/house/HS_KCK_Round_01.flac'
 
   /** Starts the engine with the starting groove, and gives a way to change the kick's sample. */
   async function openPlaying() {
@@ -121,7 +121,7 @@ describe('changing a sample', () => {
     expect(sources()).toBe(1)
     vi.mocked(fetch).mockImplementation(async () => ({ ok: false }) as Response)
 
-    changeKick('/samples/house/missing.wav')
+    changeKick('/samples/house/missing.flac')
 
     // Not the old sample either: that only plays while the new one is still loading
     await vi.waitFor(() => {

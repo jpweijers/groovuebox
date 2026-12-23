@@ -40,6 +40,7 @@ There is no `test` script: `pnpm test` proves nothing. Run `pnpm check` before c
 
 - **Every push to `main` deploys to production** (Cloudflare Workers Builds). Other branches get a preview version.
 - **Never change a file in `public/samples/` in place.** `public/_headers` caches samples as immutable for a year, so a changed sample needs a new filename.
+- Samples are FLAC: same sound as WAV, about half the size. Convert a new WAV with `ffmpeg -i in.wav -map 0:a -map_metadata -1 -compression_level 12 out.flac` and don't commit the WAV. `parseGroovebox` points older saves from `.wav` to `.flac`.
 - `pnpm release <patch|minor|major>` bumps the version, commits and tags. Only run it when asked.
 
 ## Architecture
@@ -57,7 +58,7 @@ There is no `test` script: `pnpm test` proves nothing. Run `pnpm check` before c
 
 **Sound parameters are defined once,** in `src/domain/sound-parameters.ts`: label, default, limits, step. Types, knobs, validation and the bitcrusher's worklet read from there. A new track parameter also needs an entry in `TrackChannel`'s `setters` and a place on a page in `Parameters.vue`. Saves are read by `parseGroovebox` (`src/domain/saved-groovebox.ts`): it completes missing sound parameters, and starts afresh if a save can't be opened. When the shape of `PersistedState` changes, update its checks, or every existing groove is lost or crashes.
 
-**Presets** (`src/domain/presets.ts`) match tracks by track type, not id, and keep track ids so the engine keeps its channels.
+**Presets** have one file each in `src/domain/presets/`; `src/domain/presets.ts` lists them in order and applies them. They match tracks by track type, not id, and keep track ids so the engine keeps its channels.
 
 **Displays:** `useWaveform` and `useMixWave` do the Vue and timing side; the calculations are pure functions in `src/audio/waveform.ts` and `mix-wave.ts`. While a knob turns, long samples use an approximate waveform, and an exact one follows 200 ms after the last change.
 

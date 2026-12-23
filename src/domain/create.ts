@@ -3,7 +3,8 @@ import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
 import { toCompression, toTrackParameters } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
 import { TRACK_TYPES } from '@/domain/track-types.ts'
-import { PRESETS, presetSampleUrl, type Preset } from '@/domain/presets.ts'
+import type { Preset } from '@/domain/preset.interface.ts'
+import { PRESETS, presetSampleUrl } from '@/domain/presets.ts'
 
 /**
  * An empty groovebox on a preset: its samples and tempo, no steps, and every sound parameter at

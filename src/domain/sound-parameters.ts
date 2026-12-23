@@ -62,6 +62,8 @@ export const TRACK_PARAMETERS = {
   swing: range({ label: 'SWING', default: 50, min: 25, max: 75, step: 1 }),
   swingDivision: choice({ label: 'SWING D', default: 8, choices: [8, 16] }),
   offset: range({ label: 'OFFSET', default: 0, min: -100, max: 100, step: 1 }),
+  // The steps play once in this many bars, so that a sample longer than a bar can play to its end
+  bars: choice({ label: 'BARS', default: 1, choices: [1, 2, 4, 8, 16] }),
 }
 
 export const COMPRESSION_PARAMETERS = {

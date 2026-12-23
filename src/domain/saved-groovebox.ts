@@ -29,7 +29,12 @@ export function parseGroovebox(json: string | null): PersistedState {
     ...saved,
     tempo: toAllowedTempo(saved.tempo),
     compression: toCompression(saved.compression),
-    tracks: saved.tracks.map((track) => ({ ...track, ...toTrackParameters(track) })),
+    tracks: saved.tracks.map((track) => ({
+      ...track,
+      ...toTrackParameters(track),
+      // Saves from before the samples were converted to FLAC
+      sampleUrl: track.sampleUrl.replace(/\.wav$/, '.flac'),
+    })),
   }
 }
 

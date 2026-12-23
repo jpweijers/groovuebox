@@ -218,7 +218,7 @@ export class TrackChannel {
   /**
    * Sends a sound parameter to the effects chain, which keeps it until it changes.
    * `null`: not part of that chain. The scheduler reads the current value for every hit,
-   * to decide when it plays (swing, offset) or how that one hit sounds (pitch, decay).
+   * to decide when it plays (swing, offset, bars) or how that one hit sounds (pitch, decay).
    */
   private readonly setters: {
     [Name in TrackParameterName]: ((value: TrackParameters[Name]) => void) | null
@@ -263,6 +263,7 @@ export class TrackChannel {
     swing: null,
     swingDivision: null,
     offset: null,
+    bars: null,
   }
 
   /** Skipped at 16 bits and rate 1. Kept, not stopped, so it can come straight back. */

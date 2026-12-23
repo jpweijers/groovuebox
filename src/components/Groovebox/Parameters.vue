@@ -46,7 +46,7 @@ const pages = computed<Page[]>(() => [
     knobs: compressionKnobs('threshold', 'ratio', 'attack', 'makeup'),
   },
   { name: 'COMP II', global: true, knobs: compressionKnobs('release') },
-  { name: 'Timing', knobs: trackKnobs('swing', 'swingDivision', 'offset') },
+  { name: 'Timing', knobs: trackKnobs('swing', 'swingDivision', 'offset', 'bars') },
 ])
 
 const pageName = ref('Sound I')

@@ -45,6 +45,7 @@ function play(settings: Partial<Track>, activeSteps: number[], seconds = 1.9) {
   })
   scheduler.start()
   advance(seconds)
+  return track
 }
 
 function advance(seconds: number) {
@@ -80,6 +81,41 @@ describe('SequenceScheduler', () => {
   it('loops after 16 steps', () => {
     play({}, [0], 3)
     expect(gaps()).toEqual([16])
+  })
+
+  describe('a track that plays once in several bars', () => {
+    const BAR = 16 * STEP
+
+    it.each([2, 4, 8, 16] as const)('plays all its steps in one bar out of %i', (bars) => {
+      play({ bars }, [0, 8], BAR * (bars + 0.75))
+      expect(gaps()).toEqual([8, bars * 16 - 8, 8])
+    })
+
+    it('plays a step that is turned on later without waiting', () => {
+      const track = play({ bars: 4 }, [], BAR * 1.5)
+      expect(hits).toEqual([])
+
+      track.steps[0]!.active = true
+      advance(BAR)
+      expect(hits).toHaveLength(1)
+    })
+
+    it('plays a new sample without waiting', () => {
+      const track = play({ bars: 4 }, [0], BAR * 0.5)
+
+      track.sampleUrl = '/samples/other.flac'
+      advance(BAR)
+      expect(gaps()).toEqual([16])
+    })
+
+    it('plays at once after a stop and a new start', () => {
+      play({ bars: 4 }, [0], BAR * 0.5)
+
+      scheduler.stop()
+      scheduler.start()
+      advance(BAR * 0.5)
+      expect(hits).toHaveLength(2)
+    })
   })
 
   it('skips tracks without a sample', () => {

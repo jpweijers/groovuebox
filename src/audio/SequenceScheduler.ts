@@ -21,6 +21,10 @@ export class SequenceScheduler {
   private running = false
   private nextStep = 0
   private nextStepTime = 0
+  /** Counts on from 0 while playing. */
+  private bar = 0
+  /** Per track id, the last bar in which it played, and the sample it played then. */
+  private readonly playedBars = new Map<string, { bar: number; sampleUrl: string }>()
   private readonly visualTimers = new Set<ReturnType<typeof setTimeout>>()
 
   private readonly scheduledHits: ScheduledHit[] = []
@@ -32,6 +36,8 @@ export class SequenceScheduler {
     this.running = true
 
     this.nextStep = 0
+    this.bar = 0
+    this.playedBars.clear()
     this.scheduledHits.length = 0
 
     const maximumEarlyOffset = this.getMaximumEarlyOffset()
@@ -88,7 +94,9 @@ export class SequenceScheduler {
     for (const track of this.options.getTracks()) {
       const step = track.steps[stepIndex]
 
-      if (!step?.active || !track.sampleUrl) continue
+      if (!step?.active || !track.sampleUrl || this.isResting(track)) continue
+
+      this.playedBars.set(track.id, { bar: this.bar, sampleUrl: track.sampleUrl })
 
       const hit: ScheduledHit = {
         trackId: track.id,
@@ -102,6 +110,18 @@ export class SequenceScheduler {
       this.scheduledHits.push(hit)
       this.scheduleVisibleHit(hit)
     }
+  }
+
+  /**
+   * Whether the track sits this bar out, because it plays once in several bars. Counted from the
+   * bar it last played in, so a step that is turned on, or a new sample, doesn't have to wait.
+   */
+  private isResting(track: Track): boolean {
+    const played = this.playedBars.get(track.id)
+    if (!played || played.sampleUrl !== track.sampleUrl) return false
+
+    const barsSince = this.bar - played.bar
+    return barsSince > 0 && barsSince < track.bars
   }
 
   private scheduleVisibleHit(hit: ScheduledHit): void {
@@ -132,6 +152,7 @@ export class SequenceScheduler {
 
   private advance(): void {
     this.nextStep = (this.nextStep + 1) % STEP_COUNT
+    if (this.nextStep === 0) this.bar++
     this.nextStepTime += this.stepDuration
   }
 

@@ -29,6 +29,14 @@ function savedGroovebox(change: (groovebox: PersistedState) => void = () => {}):
   return groovebox
 }
 
+/** How many tracks of the starting groove make sound: only those get a channel and load a sample. */
+const SAMPLED_TRACKS = Object.values(PRESETS[0]!.tracks).filter((track) => track.sample).length
+
+/** For each of those tracks, whether it passes `test`. */
+function forSampledTracks(test: (index: number) => boolean): boolean[] {
+  return Array.from({ length: SAMPLED_TRACKS }, (_, index) => test(index))
+}
+
 let groovebox: Groovebox | undefined
 
 beforeEach(() => {
@@ -112,7 +120,7 @@ describe('opening a saved groovebox', () => {
     const oldTracks = old.tracks.map(({ type: _type, ...track }, index) => ({
       ...track,
       name: names[index],
-      sampleUrl: urls[index] ? `/samples/${urls[index]}.wav` : '',
+      sampleUrl: urls[index] ? `/samples/${urls[index]}.flac` : '',
       steps: track.steps.map(() => ({ active: true, velocity: 1 })),
     }))
     const { preset: _preset, ...oldState } = old
@@ -136,7 +144,7 @@ describe('opening a saved groovebox', () => {
     groovebox = useGroovebox()
 
     const { preset, tempo, tracks } = groovebox.state.value
-    expect({ preset, tempo }).toEqual({ preset: 'Boom Bap', tempo: 90 })
+    expect({ preset, tempo }).toEqual({ preset: 'Boom Bap', tempo: PRESETS[0]!.tempo })
     expect(tracks).toHaveLength(8)
   })
 
@@ -458,7 +466,7 @@ describe('Clear All', () => {
     await groovebox.play()
 
     groovebox.resetAllTracks()
-    expect(groovebox.state.value).toMatchObject({ tempo: 90, isPlaying: false })
+    expect(groovebox.state.value).toMatchObject({ tempo: PRESETS[0]!.tempo, isPlaying: false })
 
     groovebox.toggleStep(groovebox.state.value.tracks[0]!.id, 0)
     vi.advanceTimersToNextFrame()
@@ -467,8 +475,8 @@ describe('Clear All', () => {
     const { crushers, sources, delays } = FakeAudioContext.current
     expect(sources).toHaveLength(1)
     expect(isHeard(sources[0]!)).toBe(true)
-    expect(delays[delays.length - 1]!.delayTime.value).toBeCloseTo(60 / 90)
-    expect(crushers).toHaveLength(12)
+    expect(delays[delays.length - 1]!.delayTime.value).toBeCloseTo(60 / PRESETS[0]!.tempo)
+    expect(crushers).toHaveLength(2 * SAMPLED_TRACKS)
   })
 
   it('stays on the current preset, with its samples and tempo, and clears the rest', async () => {
@@ -506,7 +514,7 @@ describe('Clear All', () => {
 
     expect(oldFilters.some((filter) => isHeard(filter))).toBe(false)
     expect(oldCrushers.every((crusher) => crusher.stopped)).toBe(true)
-    expect(fetch).toHaveBeenCalledTimes(6)
+    expect(fetch).toHaveBeenCalledTimes(SAMPLED_TRACKS)
     expect(FakeAudioContext.instances).toHaveLength(1)
   })
 })
@@ -555,7 +563,7 @@ describe('Reset to the starting groove', () => {
     groovebox.resetToStartingGroove()
 
     const { tempo, tracks, soloedTrackIds, compression } = groovebox.state.value
-    expect(tempo).toBe(90)
+    expect(tempo).toBe(PRESETS[0]!.tempo)
     expect(tracks.map(({ id }) => id)).toEqual(ids)
     expect(soloedTrackIds).toEqual([])
     expect(compression).toEqual(createGroovebox().compression)
@@ -574,7 +582,7 @@ describe('Reset to the starting groove', () => {
 
     expect(compressor.threshold.value).toBe(-18)
     expect(compressor.ratio.value).toBe(2)
-    expect(delays[0]!.delayTime.value).toBeCloseTo(60 / 90)
+    expect(delays[0]!.delayTime.value).toBeCloseTo(60 / PRESETS[0]!.tempo)
     expect(crushers).toEqual(oldCrushers)
     expect(filters.every((filter) => isHeard(filter))).toBe(true)
   })
@@ -587,7 +595,7 @@ describe('Reset to the starting groove', () => {
     vi.advanceTimersByTime(500)
 
     const saved = JSON.parse(localStorage.getItem('groovebox')!) as PersistedState
-    expect(saved.tempo).toBe(90)
+    expect(saved.tempo).toBe(PRESETS[0]!.tempo)
     expect(saved.tracks.map(({ id }) => id)).toEqual(
       groovebox.state.value.tracks.map(({ id }) => id),
     )
@@ -596,33 +604,38 @@ describe('Reset to the starting groove', () => {
 })
 
 describe('switching presets', () => {
-  it('goes from Boom Bap through House, Techno, Trap, Jazz, Blues, Neo Soul, Dancehall, Afro House and Drum & Bass, and wraps around both ways', async () => {
+  it('goes from Boom Bap through House, Techno, Drill, Jazz, Blues, Neo Soul, Afro House, Drum & Bass, UK Garage, Dubstep, Moombahton, Soul, Trip Hop and Christmas, and wraps around both ways', async () => {
     groovebox = await openWith(savedGroovebox())
     const names: string[] = []
 
-    for (let switches = 0; switches < 10; switches++) {
+    for (let switches = 0; switches < PRESETS.length; switches++) {
       groovebox.nextPreset()
       names.push(groovebox.state.value.preset)
     }
     expect(names).toEqual([
       'House',
       'Techno',
-      'Trap',
+      'Drill',
       'Jazz',
       'Blues',
       'Neo Soul',
-      'Dancehall',
       'Afro House',
       'Drum & Bass',
+      'UK Garage',
+      'Dubstep',
+      'Moombahton',
+      'Soul',
+      'Trip Hop',
+      'Christmas',
       'Boom Bap',
     ])
 
     groovebox.previousPreset()
-    expect(groovebox.state.value.preset).toBe('Drum & Bass')
-    expect(groovebox.state.value.tempo).toBe(174)
+    expect(groovebox.state.value.preset).toBe('Christmas')
+    expect(groovebox.state.value.tempo).toBe(77)
     groovebox.nextPreset()
     expect(groovebox.state.value.preset).toBe('Boom Bap')
-    expect(groovebox.state.value.tempo).toBe(90)
+    expect(groovebox.state.value.tempo).toBe(PRESETS[0]!.tempo)
   })
 
   it('loads the preset with its samples, keeping the track ids and the selected track, and clears solo', async () => {
@@ -633,11 +646,13 @@ describe('switching presets', () => {
     groovebox.nextPreset()
 
     const { tracks, soloedTrackIds, selectedTrack, tempo } = groovebox.state.value
-    expect(tempo).toBe(124)
+    expect(tempo).toBe(115)
     expect(tracks.map(({ id }) => id)).toEqual(ids)
     expect(selectedTrack).toBe(5)
     expect(soloedTrackIds).toEqual([])
-    expect(tracks[0]!.sampleUrl).toBe('/samples/house/HS_KCK_Round_01.wav')
+    expect(tracks.map(({ sampleUrl }) => sampleUrl)).toEqual(
+      tracks.map(({ type }) => presetSampleUrl(PRESETS[1]!, type)),
+    )
   })
 
   it('keeps playing when it was playing', async () => {
@@ -669,7 +684,7 @@ describe('switching presets', () => {
 
     const { preset, tempo, tracks } = groovebox.state.value
     expect(preset).toBe('House')
-    expect(tempo).toBe(124)
+    expect(tempo).toBe(115)
     expect(tracks[0]!.steps.filter((step) => step.active)).toHaveLength(4)
   })
 })
@@ -786,22 +801,22 @@ describe('mute and solo', () => {
 
   it('applies a saved mute on play', async () => {
     const { heard } = await openAndListen((saved) => (saved.tracks[1]!.muted = true))
-    expect(heard()).toEqual([true, false, true, true, true, true])
+    expect(heard()).toEqual(forSampledTracks((index) => index !== 1))
   })
 
   it('lets only the soloed track through, even if it is muted', async () => {
     const { groovebox, ids, heard } = await openAndListen()
     groovebox.toggleMute(ids[0]!)
     vi.advanceTimersToNextFrame()
-    expect(heard()).toEqual([false, true, true, true, true, true])
+    expect(heard()).toEqual(forSampledTracks((index) => index !== 0))
 
     groovebox.toggleSolo(ids[0]!)
     vi.advanceTimersToNextFrame()
-    expect(heard()).toEqual([true, false, false, false, false, false])
+    expect(heard()).toEqual(forSampledTracks((index) => index === 0))
 
     groovebox.toggleSolo(ids[0]!)
     vi.advanceTimersToNextFrame()
-    expect(heard()).toEqual([false, true, true, true, true, true])
+    expect(heard()).toEqual(forSampledTracks((index) => index !== 0))
   })
 })
 
@@ -856,7 +871,7 @@ describe('while samples are loading', () => {
 
     expect(groovebox.state.value.isPlaying).toBe(true)
     expect(FakeAudioContext.current.sources).toHaveLength(1)
-    expect(fetch).toHaveBeenCalledTimes(6)
+    expect(fetch).toHaveBeenCalledTimes(SAMPLED_TRACKS)
   })
 
   it('keeps playing when a sample fails to load, and tries it again on the next Play', async () => {
@@ -865,11 +880,11 @@ describe('while samples are loading', () => {
 
     await groovebox.play()
     expect(groovebox.state.value.isPlaying).toBe(true)
-    expect(fetch).toHaveBeenCalledTimes(6)
+    expect(fetch).toHaveBeenCalledTimes(SAMPLED_TRACKS)
 
     groovebox.stop()
     await groovebox.play()
-    expect(fetch).toHaveBeenCalledTimes(7)
+    expect(fetch).toHaveBeenCalledTimes(SAMPLED_TRACKS + 1)
   })
 })
 

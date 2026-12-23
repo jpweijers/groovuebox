@@ -28,6 +28,14 @@ describe('parseGroovebox', () => {
     expect(parseGroovebox(JSON.stringify(saved))).toEqual(saved)
   })
 
+  it('points samples from before the conversion to FLAC to their new files', () => {
+    const saved = recognizable()
+    const old = JSON.stringify(saved).replace(/\.flac"/g, '.wav"')
+    expect(old).toContain('.wav"')
+
+    expect(parseGroovebox(old)).toEqual(saved)
+  })
+
   it.each([
     ['nothing', null],
     ['text that is not JSON', '{"tempo": 12'],

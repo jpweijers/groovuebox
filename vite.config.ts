@@ -43,8 +43,8 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           // Pre-cache everything, samples included, so the groovebox works offline after one visit.
-          globPatterns: ['**/*.{js,css,html,wav,png,ico,svg}'],
-          // The largest sample is about 6 MB.
+          globPatterns: ['**/*.{js,css,html,flac,png,ico,svg}'],
+          // The largest sample is about 4 MB.
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
         },
       }),

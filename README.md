@@ -7,10 +7,10 @@ It's made for a tablet at a party. Anybody can walk up and change the groove. It
 ## Features
 
 - **8 tracks, 16 steps.** Kick, Snare, Closed Hat, Open Hat, Perc, Bass, Chord and FX. Always in that order. The open hat cuts off the closed hat.
-- **10 presets.** Boom Bap, House, Techno, Trap, Jazz, Blues, Neo Soul, Dancehall, Afro House and Drum & Bass. Each has its own samples, tempo and swing.
+- **15 presets.** Boom Bap, House, Techno, Drill, Jazz, Blues, Neo Soul, Afro House, Drum & Bass, UK Garage, Dubstep, Moombahton, Soul, Trip Hop and Christmas. Each has its own samples, tempo and swing.
 - **Velocity per step.** Drag a step up or down.
 - **Effects per track.** Volume, pan, reverb, pitch, filter, decay, drive, synced delay and a bitcrusher.
-- **Timing per track.** Swing on 8ths or 16ths. Offset pushes a track ahead of or behind the beat.
+- **Timing per track.** Swing on 8ths or 16ths. Offset pushes a track ahead of or behind the beat. Bars plays a track once every 1, 2, 4, 8 or 16 bars, for long loops.
 - **Compressor** on the mix.
 - **Mute, solo** and a tempo from 40 to 240 BPM.
 - **Saves as you play.** Reload and the groove is still there.

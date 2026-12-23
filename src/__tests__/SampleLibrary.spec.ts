@@ -58,7 +58,7 @@ describe('loading one sample', () => {
   })
 })
 
-const otherUrl = '/samples/house/HS_KCK_Round_01.wav'
+const otherUrl = '/samples/house/HS_KCK_Round_01.flac'
 
 function fetchesOf(url: string): number {
   return vi.mocked(fetch).mock.calls.filter(([fetched]) => fetched === url).length

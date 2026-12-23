@@ -27,23 +27,28 @@ describe('parseSteps', () => {
 })
 
 describe('PRESETS', () => {
-  it('starts with Boom Bap at 90 BPM', () => {
+  it('starts with Boom Bap at 77 BPM', () => {
     expect(PRESETS[0]?.name).toBe('Boom Bap')
-    expect(PRESETS[0]?.tempo).toBe(90)
+    expect(PRESETS[0]?.tempo).toBe(77)
   })
 
-  it('has Boom Bap, House, Techno, Trap, Jazz, Blues, Neo Soul, Dancehall, Afro House and Drum & Bass, in that order, with their tempos', () => {
+  it('has Boom Bap, House, Techno, Drill, Jazz, Blues, Neo Soul, Afro House, Drum & Bass, UK Garage, Dubstep, Moombahton, Soul, Trip Hop and Christmas, in that order, with their tempos', () => {
     expect(PRESETS.map(({ name, tempo }) => [name, tempo])).toEqual([
-      ['Boom Bap', 90],
-      ['House', 124],
+      ['Boom Bap', 77],
+      ['House', 115],
       ['Techno', 130],
-      ['Trap', 140],
+      ['Drill', 143],
       ['Jazz', 83],
       ['Blues', 96],
       ['Neo Soul', 80],
-      ['Dancehall', 96],
       ['Afro House', 122],
       ['Drum & Bass', 174],
+      ['UK Garage', 135],
+      ['Dubstep', 140],
+      ['Moombahton', 100],
+      ['Soul', 85],
+      ['Trip Hop', 85],
+      ['Christmas', 77],
     ])
   })
 
@@ -52,7 +57,7 @@ describe('PRESETS', () => {
       for (const { type } of TRACK_TYPES) {
         const track = preset.tracks[type]
         expect(track?.steps, `${preset.name} ${type}`).toBeDefined()
-        expect(track?.sample, `${preset.name} ${type}`).toMatch(/^[A-Za-z0-9_]+\.wav$/)
+        expect(track?.sample, `${preset.name} ${type}`).toMatch(/^[A-Za-z0-9_]+\.flac$/)
       }
     }
   })
@@ -68,13 +73,18 @@ describe('PRESETS', () => {
     expect(PRESETS.slice(1).map((preset) => preset.folder)).toEqual([
       'house',
       'techno',
-      'trap',
+      'drill',
       'jazz',
       'blues',
       'neo-soul',
-      'dancehall',
       'afro-house',
       'drum-and-bass',
+      'uk-garage',
+      'dubstep',
+      'indian',
+      'soulful',
+      'triphop',
+      'christmas',
     ])
   })
 
@@ -117,7 +127,7 @@ describe('applyPreset', () => {
     for (const track of state.tracks) {
       track.steps = track.steps.map(() => ({ active: true, velocity: 0.2 }))
       track.muted = true
-      track.sampleUrl = '/samples/wrecked.wav'
+      track.sampleUrl = '/samples/wrecked.flac'
       Object.assign(
         track,
         toTrackParameters({ volume: 0.1, filter: 100, distortion: 1, swing: 70 }),
@@ -133,17 +143,17 @@ describe('applyPreset', () => {
 
     const result = applyPreset(wrecked, boomBap)
 
-    expect(result.tempo).toBe(90)
+    expect(result.tempo).toBe(77)
     expect(result.preset).toBe('Boom Bap')
     expect(result.tracks.map((track) => track.sampleUrl)).toEqual([
-      '/samples/boom-bap/BB_KCK_Dusty_01.wav',
-      '/samples/boom-bap/BB_SNR_Crack_04.wav',
-      '/samples/boom-bap/BB_HAT_Closed_02.wav',
-      '/samples/boom-bap/BB_HAT_Open_01.wav',
-      '',
-      '/samples/boom-bap/BB_BASS_80_Gm.wav',
-      '',
-      '/samples/boom-bap/BB_FX_JazzLoop_90.wav',
+      '/samples/boom-bap/BB_KCK_Dusty_01.flac',
+      '/samples/boom-bap/BB_SNR_Crack_04.flac',
+      '/samples/boom-bap/BB_HAT_Closed_02.flac',
+      '/samples/boom-bap/BB_HAT_Open_01.flac',
+      '/samples/boom-bap/cd2_oneshot_percussion_shaker_low_crunch_match.flac',
+      '/samples/boom-bap/SM_RJL_electric_bass_floor_F.flac',
+      '/samples/boom-bap/PJ_OMNIII_Electric_Piano_Souful_Keys_Chord_Bmin.flac',
+      '/samples/boom-bap/MADLIB_154_songstarter_drift_Bmin.flac',
     ])
     expect(result.compression).toEqual(toCompression())
     result.tracks.forEach((track, index) => {
@@ -151,7 +161,7 @@ describe('applyPreset', () => {
       expect(track.steps).toEqual(parseSteps(preset!.steps))
       expect(track.muted).toBe(false)
       expect(track).toMatchObject({
-        ...toTrackParameters(),
+        ...toTrackParameters(preset!.sound),
         swing: 58,
         swingDivision: 16,
         type: fresh.tracks[index]!.type,
@@ -174,7 +184,7 @@ describe('applyPreset', () => {
       name: 'Tiny',
       folder: 'tiny',
       tempo: 100,
-      tracks: { kick: { steps: 'x---------------', sample: 'KCK.wav' } },
+      tracks: { kick: { steps: 'x---------------', sample: 'KCK.flac' } },
     }
 
     const result = applyPreset(wreck(), preset)
@@ -183,7 +193,7 @@ describe('applyPreset', () => {
     expect(bass.steps.every((step) => !step.active)).toBe(true)
     expect(bass).toMatchObject(toTrackParameters())
     expect(bass.sampleUrl).toBe('')
-    expect(result.tracks[0]!.sampleUrl).toBe('/samples/tiny/KCK.wav')
+    expect(result.tracks[0]!.sampleUrl).toBe('/samples/tiny/KCK.flac')
     expect(result.tracks[0]!.steps[0]).toEqual({ active: true, velocity: 1 })
   })
 

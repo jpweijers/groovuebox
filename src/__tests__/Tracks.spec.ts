@@ -55,8 +55,8 @@ describe('Tracks preset picker', () => {
     button('Previous preset').click()
     await nextTick()
 
-    expect(state.value.preset).toBe('Drum & Bass')
-    expect(lcd()).toBe('Drum & Bass')
+    expect(state.value.preset).toBe('Christmas')
+    expect(lcd()).toBe('Christmas')
   })
 })
 

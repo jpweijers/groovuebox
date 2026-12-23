@@ -84,6 +84,7 @@ const MIME_TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
   '.mp3': 'audio/mpeg',
   '.wasm': 'application/wasm',
 }

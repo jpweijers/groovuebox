@@ -58,6 +58,7 @@ const PAGES: Record<string, ([string, number, number] | null)[]> = {
     ['swing', 61, 55],
     null, // swing division, tested below
     ['offset', 17, 20],
+    null, // bars, tested below
   ],
   'COMP I': [
     ['threshold', -33, -20],
@@ -143,6 +144,7 @@ describe('Parameters', () => {
       choices: ['1/4', '1/8', '1/8T', '1/16'],
     },
     { page: 'Timing', setting: 'swingDivision', index: 1, choices: [8, 16] },
+    { page: 'Timing', setting: 'bars', index: 3, choices: [1, 2, 4, 8, 16] },
   ])('$page: $setting knob covers every choice', async ({ page, setting, index, choices }) => {
     const { settings, knobs } = await openPage(page)
     const knob = knobs[index]!
@@ -200,15 +202,21 @@ describe('Parameters', () => {
   )
 
   it.each([
-    { track: 0, shown: 'BB_KCK_Dusty_01.wav' },
-    { track: 4, shown: 'Perc' },
+    {
+      track: 0,
+      sampleUrl: '/samples/boom-bap/BB_KCK_Dusty_01.flac',
+      shown: 'BB_KCK_Dusty_01.flac',
+    },
+    { track: 4, sampleUrl: '', shown: 'Perc' },
   ])(
     'shows the sample file of track $track, or its type without one: $shown',
-    async ({ track, shown }) => {
+    async ({ track, sampleUrl, shown }) => {
       const { useGroovebox } = await import('@/composables/useGroovebox.ts')
+      const { state, selectTrack } = useGroovebox()
+      state.value.tracks[track]!.sampleUrl = sampleUrl
       const { wrapper } = await openPage('Mix')
 
-      useGroovebox().selectTrack(track)
+      selectTrack(track)
       await nextTick()
 
       expect(wrapper.find('.display__top').text()).toContain(shown)
@@ -255,10 +263,10 @@ describe('Parameters', () => {
     it('is empty for a track without a sample', async () => {
       const { groovebox, bars } = await openDisplay()
 
+      groovebox.state.value.tracks[6]!.sampleUrl = ''
       groovebox.selectTrack(6)
       await flushPromises()
 
-      expect(groovebox.selectedTrack.value.type).toBe('chord')
       expect(bars()).toEqual([])
     })
 

@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PRESETS } from '@/domain/presets.ts'
 import { installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
 import { installFakeTickWorker } from './fakeWorker'
 
@@ -124,7 +125,7 @@ describe('Global Clear All and Reset', () => {
 
     holdFor(button('Clear All'), 500)
 
-    expect(state.value.tempo).toBe(90)
+    expect(state.value.tempo).toBe(PRESETS[0]!.tempo)
     expect(activeKickSteps()).toEqual([])
   })
 
@@ -133,7 +134,7 @@ describe('Global Clear All and Reset', () => {
 
     holdFor(button('Reset'), 500)
 
-    expect(state.value.tempo).toBe(90)
+    expect(state.value.tempo).toBe(PRESETS[0]!.tempo)
     expect(activeKickSteps()).toEqual([0, 7, 10])
   })
 })
