@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { createGroovebox } from '@/domain/create.ts'
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
 import { parseGroovebox } from '@/domain/saved-groovebox.ts'
+import { toMaster } from '@/domain/sound-parameters.ts'
 
 /** A save that a test may damage in ways the types don't allow. */
 interface Damaged {
   tempo: unknown
   selectedTrack: unknown
   compression: unknown
+  master: unknown
   tracks: any[]
 }
 
@@ -55,6 +57,23 @@ describe('parseGroovebox', () => {
     expect(parseGroovebox(JSON.stringify(saved))).toEqual(saved)
   })
 
+  it('keeps the groove of a save without master effects, which get their defaults', () => {
+    const saved = recognizable()
+    const { master: _master, ...old } = saved
+
+    expect(parseGroovebox(JSON.stringify(old))).toEqual({ ...saved, master: toMaster() })
+  })
+
+  it('brings saved master effects back within their limits', () => {
+    const saved = { ...recognizable(), master: { djFilter: -7, crackle: 7, wobble: 7 } }
+
+    expect(parseGroovebox(JSON.stringify(saved)).master).toMatchObject({
+      djFilter: -1,
+      crackle: 1,
+      wobble: 1,
+    })
+  })
+
   it.each([
     ['nothing', null],
     ['text that is not JSON', '{"tempo": 12'],
@@ -71,6 +90,7 @@ describe('parseGroovebox', () => {
     ['a tempo that is not a number', (saved) => (saved.tempo = '133')],
     ['a selected track that does not exist', (saved) => (saved.selectedTrack = 8)],
     ['a compression that is not an object', (saved) => (saved.compression = null)],
+    ['master effects that are not an object', (saved) => (saved.master = 0.5)],
     ['a missing track', (saved) => saved.tracks.pop()],
     ['a track that is not an object', (saved) => (saved.tracks[3] = null)],
     ['a track without an id', (saved) => delete saved.tracks[3].id],

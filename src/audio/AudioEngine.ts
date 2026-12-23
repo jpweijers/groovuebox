@@ -8,13 +8,16 @@ import {
 import type { Track } from '@/domain/track.interface.ts'
 import { KNEE_DB, LOOKAHEAD_SECONDS, makeupGainDb, toLinear } from '@/audio/compression.ts'
 import { glide, TrackChannel, type Hit, type Voice } from '@/audio/TrackChannel.ts'
+import { CracklePlayer } from '@/audio/CracklePlayer.ts'
+import { DjFilter } from '@/audio/DjFilter.ts'
+import { TapeWobble } from '@/audio/TapeWobble.ts'
 import { sampleLibrary } from '@/audio/SampleLibrary.ts'
 import bitcrusherUrl from '@/audio/Bitcrusher.ts?worker&url'
 
 /** The part of the groovebox that determines what you hear. */
 export type AudibleState = Pick<
   GrooveBoxState,
-  'tempo' | 'compression' | 'tracks' | 'soloedTrackIds'
+  'tempo' | 'compression' | 'master' | 'tracks' | 'soloedTrackIds'
 >
 
 /** A hit for one track, with the choke group it belongs to. */
@@ -23,7 +26,7 @@ export interface ScheduledHit extends Hit {
   chokeGroup: ChokeGroup
 }
 
-/** The latest sound of the whole mix, before and after the compressor. Both line up in time. */
+/** The latest sound of the whole mix, before and after the compressor, with its effects. Both line up in time. */
 export interface MixSamples {
   before: Float32Array<ArrayBuffer>
   after: Float32Array<ArrayBuffer>
@@ -38,7 +41,16 @@ const MEASURED_SAMPLES = 8192
 /** Everything that lives as long as the audio context. */
 interface Output {
   context: AudioContext
+  /** Where tracks and reverb come together. */
+  music: GainNode
+  /** Between `music` and `master`. */
+  wobble: TapeWobble
+  /** Where the crackle joins the music. */
   master: GainNode
+  /** Between `master` and the compressor. */
+  djFilter: DjFilter
+  /** Plays into `master`, so that the DJ filter also filters the crackle. */
+  crackle: CracklePlayer
   compressor: DynamicsCompressorNode
   /** Cancels the compressor's automatic gain and adds the make-up knob. */
   makeup: GainNode
@@ -46,7 +58,7 @@ interface Output {
   afterAnalyser: AnalyserNode
   /** What `readMix` fills and returns, so that measuring every frame makes no garbage. */
   measured: { before: Float32Array<ArrayBuffer>; after: Float32Array<ArrayBuffer> }
-  /** The one reverb all tracks send into. Its output goes into `master`. */
+  /** The one reverb all tracks send into. Its output goes into `music`. */
   reverb: ConvolverNode
 }
 
@@ -80,6 +92,9 @@ class AudioEngine {
     if (!this.output) return
 
     this.updateCompressor(this.output, state.compression)
+    this.output.wobble.set(state.master.wobble)
+    this.output.djFilter.set(state.master.djFilter)
+    this.output.crackle.setLevel(state.master.crackle)
     this.updateChannels(this.output, state)
   }
 
@@ -91,7 +106,7 @@ class AudioEngine {
   /** Gets ready to play. Returns false if `stop` was called before it was ready. */
   async start(): Promise<boolean> {
     const attempt = ++this.startAttempt
-    const { context } = this.getOutput()
+    const { context, crackle } = this.getOutput()
 
     // WebKit sets 'interrupted' (not 'suspended') when the app comes back from the background
     if (context.state !== 'running') await context.resume()
@@ -103,12 +118,14 @@ class AudioEngine {
     if (attempt !== this.startAttempt) return false
 
     if (this.state) this.update(this.state)
+    crackle.start()
     return true
   }
 
-  /** Stops all samples and cancels a `start` that is not ready yet. Echoes and reverb ring out. */
+  /** Stops all samples and the crackle, and cancels a `start` that is not ready yet. Echoes and reverb ring out. */
   stop(): void {
     this.startAttempt++
+    this.output?.crackle.stop()
 
     for (const channel of this.channels.values()) {
       channel.voice?.release(this.currentTime)
@@ -153,11 +170,11 @@ class AudioEngine {
       // iOS puts Web Audio in the "ambient" category by default, which the silent switch mutes
       if (navigator.audioSession) navigator.audioSession.type = 'playback'
       const context = new AudioContext()
+      const music = context.createGain()
       const master = context.createGain()
       const compressor = context.createDynamicsCompressor()
       compressor.knee.value = KNEE_DB
       const makeup = context.createGain()
-      master.connect(compressor)
       compressor.connect(makeup)
       makeup.connect(context.destination)
 
@@ -166,18 +183,24 @@ class AudioEngine {
       lookahead.delayTime.value = LOOKAHEAD_SECONDS
       const beforeAnalyser = createAnalyser(context)
       const afterAnalyser = createAnalyser(context)
-      master.connect(lookahead)
       lookahead.connect(beforeAnalyser)
       makeup.connect(afterAnalyser)
+      // Connects `master` to the compressor and its measurement
+      const djFilter = new DjFilter(context, master, [compressor, lookahead])
 
       // One convolver for all tracks: one per track is too much work for slower phones
       const reverb = context.createConvolver()
       reverb.buffer = createReverbImpulse(context)
-      reverb.connect(master)
+      reverb.connect(music)
 
       this.output = {
         context,
+        music,
+        // Connects `music` to `master`
+        wobble: new TapeWobble(context, music, master),
         master,
+        djFilter,
+        crackle: new CracklePlayer(context, master),
         compressor,
         makeup,
         beforeAnalyser,
@@ -216,7 +239,7 @@ class AudioEngine {
   }
 
   private updateChannels(
-    { context, master, reverb }: Output,
+    { context, music, reverb }: Output,
     { tracks, tempo, soloedTrackIds }: AudibleState,
   ): void {
     const trackIds = new Set(tracks.map((track) => track.id))
@@ -242,7 +265,7 @@ class AudioEngine {
         // Until the new sample is there, the track keeps playing its old one, and a ringing hit rings out
         if (!channel) continue
       } else if (!channel) {
-        channel = new TrackChannel(context, sample, reverb, master)
+        channel = new TrackChannel(context, sample, reverb, music)
         this.channels.set(track.id, channel)
       } else {
         channel.sample = sample

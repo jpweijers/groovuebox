@@ -1,4 +1,4 @@
-import type { Compression, TrackParameters } from '@/domain/sound-parameters.ts'
+import type { Compression, Master, TrackParameters } from '@/domain/sound-parameters.ts'
 import type { TrackType } from '@/domain/track-types.ts'
 
 /** What one track plays and how it sounds in a preset. Sound parameters left out stay at their defaults. */
@@ -18,4 +18,5 @@ export interface Preset {
   tempo: number
   tracks: Partial<Record<TrackType, PresetTrack>>
   compression?: Partial<Compression>
+  master?: Partial<Master>
 }

@@ -2,7 +2,9 @@
 
 **Sound parameter**: a setting that shapes how a track or the whole mix sounds or is timed, with a default and allowed values. Defined in `src/domain/sound-parameters.ts`. Tempo, steps, mute, solo and choke groups are not sound parameters.
 
-**Channel**: the effects chain a track plays through, from crusher to mute. Defined in `src/audio/TrackChannel.ts`. Every track with a sample has its own channel, and all channels come together in the compressor.
+**Channel**: the effects chain a track plays through, from crusher to mute. Defined in `src/audio/TrackChannel.ts`. Every track with a sample has its own channel, and all channels come together in the master effects and the compressor.
+
+**Master effect**: an effect on the whole mix with one knob, between the channels and the compressor, like the DJ filter, the crackle and the wobble. At neutral it takes no audio work. Its setting is in `master`, saved with the groove and set by presets.
 
 **Playback**: whether the groovebox is playing, which step it is on, and the hits sounding right now. It moves on its own while playing and is never saved. Solo is not part of playback.
 

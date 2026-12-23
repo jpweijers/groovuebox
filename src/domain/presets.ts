@@ -16,7 +16,7 @@ import { moombahton } from '@/domain/presets/moombahton.ts'
 import { soul } from '@/domain/presets/soul.ts'
 import { tripHop } from '@/domain/presets/trip-hop.ts'
 import { christmas } from '@/domain/presets/christmas.ts'
-import { toCompression, toTrackParameters } from '@/domain/sound-parameters.ts'
+import { toCompression, toMaster, toTrackParameters } from '@/domain/sound-parameters.ts'
 import type { TrackType } from '@/domain/track-types.ts'
 import type { Step, Track } from '@/domain/track.interface.ts'
 
@@ -54,6 +54,7 @@ export function applyPreset(state: PersistedState, preset: Preset): PersistedSta
     preset: preset.name,
     tempo: preset.tempo,
     compression: toCompression(preset.compression),
+    master: toMaster(preset.master),
     tracks: state.tracks.map((track): Track => {
       const presetTrack = preset.tracks[track.type]
 

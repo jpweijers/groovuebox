@@ -230,6 +230,21 @@ describe('opening a saved groovebox', () => {
   })
 })
 
+describe('the DJ filter', () => {
+  it('follows its setting, kept within the limits', async () => {
+    groovebox = await openWith(savedGroovebox())
+    await groovebox.play()
+    const context = FakeAudioContext.current
+    const filters = context.filters.length
+
+    groovebox.setMasterParameter('djFilter', -3)
+    vi.advanceTimersToNextFrame()
+
+    expect(groovebox.state.value.master.djFilter).toBe(-1)
+    expect(context.filters).toHaveLength(filters + 2)
+  })
+})
+
 describe('the selected track', () => {
   it('follows the selection and goes back to Kick on Clear All', async () => {
     groovebox = await openWith(savedGroovebox())
@@ -542,7 +557,8 @@ describe('Reset to the starting groove', () => {
       context.currentTime += 0.025
       vi.advanceTimersByTime(25)
     }
-    expect(context.sources.length).toBeGreaterThan(0)
+    // The crackle of the preset is a source too, but it doesn't need the scheduler
+    expect(context.sources.filter(({ loop }) => !loop).length).toBeGreaterThan(0)
   })
 
   it('stays stopped when it was stopped', async () => {

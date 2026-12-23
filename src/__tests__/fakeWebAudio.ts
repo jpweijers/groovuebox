@@ -33,13 +33,20 @@ export class FakeNode {
   readonly outputs: FakeNode[] = []
   /** Everything this node was ever connected to, also after a `disconnect()`. */
   readonly everConnected: FakeNode[] = []
+  /** The parameters this node moves. */
+  readonly modulates: FakeParam[] = []
   constructor(readonly kind: string) {}
-  connect(target: FakeNode) {
+  connect(target: FakeNode | FakeParam) {
+    if (target instanceof FakeParam) {
+      this.modulates.push(target)
+      return
+    }
     this.outputs.push(target)
     this.everConnected.push(target)
   }
   disconnect() {
     this.outputs.length = 0
+    this.modulates.length = 0
   }
 }
 
@@ -72,6 +79,7 @@ export class FakeDelay extends FakeNode {
 }
 
 export class FakeFilter extends FakeNode {
+  type = ''
   readonly frequency = new FakeParam()
   readonly Q = new FakeParam()
 }
@@ -81,6 +89,7 @@ export class FakeConvolver extends FakeNode {
 }
 
 export class FakeSource extends FakeNode {
+  loop = false
   readonly playbackRate = new FakeParam(1)
   private played: unknown = null
   /** Like a browser: playing a buffer empties the arrays its `getChannelData` gave out before. */
@@ -100,6 +109,17 @@ export class FakeSource extends FakeNode {
     this.stoppedAt = time
   }
   addEventListener() {}
+}
+
+export class FakeOscillator extends FakeNode {
+  readonly frequency = new FakeParam(440)
+  running = false
+  start() {
+    this.running = true
+  }
+  stop() {
+    this.running = false
+  }
 }
 
 class FakeCompressor extends FakeNode {
@@ -147,7 +167,7 @@ export class FakeAudioContext {
 
   currentTime = 0
   state = 'running'
-  readonly sampleRate = 100
+  readonly sampleRate: number = 100
   readonly destination = new FakeNode('destination')
   readonly crushers: FakeWorkletNode[] = []
   readonly gains: FakeGain[] = []
@@ -162,6 +182,7 @@ export class FakeAudioContext {
   readonly filters: FakeFilter[] = []
   readonly distortions: FakeNode[] = []
   readonly sources: FakeSource[] = []
+  readonly oscillators: FakeOscillator[] = []
   compressor!: FakeCompressor
   workletLoaded = false
 
@@ -219,6 +240,11 @@ export class FakeAudioContext {
     const delay = new FakeDelay('delay', maxDelayTime)
     this.allDelays.push(delay)
     return delay
+  }
+  createOscillator() {
+    const oscillator = new FakeOscillator('oscillator')
+    this.oscillators.push(oscillator)
+    return oscillator
   }
   createBufferSource() {
     const source = new FakeSource('source')

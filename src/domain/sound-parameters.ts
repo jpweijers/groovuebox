@@ -78,6 +78,14 @@ export const COMPRESSION_PARAMETERS = {
   makeup: range({ label: 'MAKEUP', default: 0, min: 0, max: 24, step: 0.1, unit: 'dB' }),
 }
 
+/** The effects on the whole mix, apart from the compressor. */
+export const MASTER_PARAMETERS = {
+  // Left of the middle takes away the highs, right of it the lows
+  djFilter: range({ label: 'DJ FILTER', default: 0, min: -1, max: 1, step: 0.01 }),
+  crackle: range({ label: 'CRACKLE', default: 0, min: 0, max: 1, step: 0.01 }),
+  wobble: range({ label: 'WOBBLE', default: 0, min: 0, max: 1, step: 0.01 }),
+}
+
 type ValueOf<Parameter> = Parameter extends ChoiceParameter<infer Choice> ? Choice : number
 type ValuesOf<Parameters> = { [Name in keyof Parameters]: ValueOf<Parameters[Name]> }
 
@@ -86,6 +94,9 @@ export type TrackParameterName = keyof TrackParameters
 
 export type Compression = ValuesOf<typeof COMPRESSION_PARAMETERS>
 export type CompressionParameterName = keyof Compression
+
+export type Master = ValuesOf<typeof MASTER_PARAMETERS>
+export type MasterParameterName = keyof Master
 
 /**
  * The value as shown on the display. A range always shows as many decimals as its step has, so
@@ -120,6 +131,10 @@ export function toTrackParameters(values: Partial<TrackParameters> = {}): TrackP
 
 export function toCompression(values: Partial<Compression> = {}): Compression {
   return toAllowedValues(COMPRESSION_PARAMETERS, values)
+}
+
+export function toMaster(values: Partial<Master> = {}): Master {
+  return toAllowedValues(MASTER_PARAMETERS, values)
 }
 
 function toAllowedValues<Parameters extends Record<string, SoundParameter>>(

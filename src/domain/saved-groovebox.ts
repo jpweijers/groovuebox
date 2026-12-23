@@ -3,8 +3,10 @@ import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
 import { PRESETS, presetSampleUrl } from '@/domain/presets.ts'
 import {
   toCompression,
+  toMaster,
   toTrackParameters,
   type Compression,
+  type Master,
   type TrackParameters,
 } from '@/domain/sound-parameters.ts'
 import { STEP_COUNT } from '@/domain/steps.ts'
@@ -13,8 +15,9 @@ import type { Track } from '@/domain/track.interface.ts'
 import { TRACK_TYPES } from '@/domain/track-types.ts'
 
 /** A save that can be opened. It can predate a sound parameter or its current limits. */
-type SavedGroovebox = Omit<PersistedState, 'compression' | 'tracks'> & {
+type SavedGroovebox = Omit<PersistedState, 'compression' | 'master' | 'tracks'> & {
   compression?: Partial<Compression>
+  master?: Partial<Master>
   tracks: (Omit<Track, keyof TrackParameters> & Partial<TrackParameters>)[]
 }
 
@@ -32,6 +35,7 @@ export function parseGroovebox(json: string | null): PersistedState {
     ...saved,
     tempo: toAllowedTempo(saved.tempo),
     compression: toCompression(saved.compression),
+    master: toMaster(saved.master),
     tracks: saved.tracks.map((track) => ({
       ...track,
       ...toTrackParameters(track),
@@ -55,7 +59,8 @@ function isSavedGroovebox(value: unknown): value is SavedGroovebox {
     isObject(value) &&
     typeof value.tempo === 'number' &&
     TRACK_TYPES.some((_, index) => index === value.selectedTrack) &&
-    (value.compression === undefined || isObject(value.compression)) &&
+    isOptionalObject(value.compression) &&
+    isOptionalObject(value.master) &&
     Array.isArray(value.tracks) &&
     value.tracks.length === TRACK_TYPES.length &&
     // Also false for saves from before track types, whose samples no longer exist
@@ -76,6 +81,10 @@ function isTrack(value: unknown): value is Record<string, unknown> {
 
 function isStep(value: unknown): boolean {
   return isObject(value) && typeof value.active === 'boolean' && typeof value.velocity === 'number'
+}
+
+function isOptionalObject(value: unknown): boolean {
+  return value === undefined || isObject(value)
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

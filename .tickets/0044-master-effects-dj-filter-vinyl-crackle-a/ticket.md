@@ -1,7 +1,7 @@
 ---
 id: 44
 title: "Master effects: DJ filter, vinyl crackle and tape wobble"
-status: spec'd
+status: done
 created: 2026-12-23
 updated: 2026-12-23
 ---

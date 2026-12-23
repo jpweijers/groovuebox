@@ -54,6 +54,7 @@ There is no `test` script: `pnpm test` proves nothing. Run `pnpm check` before c
 - A deep watch there sends every audible change to `audioEngine.update()`, at most once per frame. Functions that change state don't call the engine for it. Saving is debounced, and flushed when the page is hidden.
 - `src/audio/AudioEngine.ts` compares the state with what it last applied and only touches what changed. The `AudioContext` is created on Play, because browsers require a tap, so `update()` must also work before `start()`.
 - `src/audio/TrackChannel.ts` is one track's effects chain. Effects at neutral are routed around to save audio-thread work. All channels share one reverb and go into one compressor.
+- The master effects sit between the channels and the compressor: `src/audio/TapeWobble.ts` bends tracks and reverb, then the crackle joins, then `src/audio/DjFilter.ts` filters it all. Wobble and filter are wired out at neutral. `src/audio/CracklePlayer.ts` loops the generated crackle (`crackle.ts`), only during playback. The settings of the master effects are in `master`, next to `compression`.
 - `src/audio/SequenceScheduler.ts` schedules hits ahead on the audio clock, driven by a Worker timer (`tickers.ts`) so UI work can't delay it. It reads swing, offset, pitch and decay per hit; these have a `null` setter in `TrackChannel`. It also times the callbacks that update the visible step and hits.
 - `src/audio/SampleLibrary.ts` loads samples for both the engine and the display, without an `AudioContext`. A sample that fails only silences its own track.
 

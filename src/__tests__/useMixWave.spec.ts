@@ -21,8 +21,8 @@ afterEach(() => {
 async function openWave({ active = true, isPlaying = false, started = true } = {}) {
   const { audioEngine } = await import('@/audio/AudioEngine.ts')
   const { useMixWave } = await import('@/composables/useMixWave.ts')
-  const { tempo, compression, tracks } = createGroovebox()
-  audioEngine.update({ tempo, compression, tracks, soloedTrackIds: [] })
+  const { tempo, compression, master, tracks } = createGroovebox()
+  audioEngine.update({ tempo, compression, master, tracks, soloedTrackIds: [] })
   if (started) await audioEngine.start()
   // Only now: loading the samples needs real timers
   vi.useFakeTimers()

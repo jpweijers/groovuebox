@@ -10,6 +10,8 @@ export const FILTER_Q = 0.7
 const RELEASE_SECONDS = 0.005
 /** Added to the delay's tail before it's skipped, for the send's glide down to 0. */
 export const DELAY_SKIP_MARGIN_SECONDS = 0.1
+/** How long a `glide` takes to arrive, near enough to bypass an effect without a click. */
+export const GLIDE_SETTLE_SECONDS = 0.1
 
 /** Moves to a new value quickly, but gradually enough not to click. */
 export function glide(parameter: AudioParam, value: number, now: number): void {

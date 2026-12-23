@@ -64,17 +64,22 @@ const PAGES: Record<string, ([string, number, number] | null)[]> = {
     ['offset', 17, 20],
     null, // bars, tested below
   ],
-  'COMP I': [
+  COMP: [
     ['threshold', -33, -20],
     ['ratio', 7, 9],
     ['attack', 0.18, 0.5],
     ['makeup', 2.5, 6],
   ],
-  'COMP II': [['release', 0.19, 0.6]],
+  MASTER: [
+    ['djFilter', 0.2, -0.5],
+    ['crackle', 0.3, 0.7],
+    ['wobble', 0.4, 0.8],
+    ['release', 0.19, 0.6],
+  ],
 }
 
 /** The pages of the whole mix instead of one track. */
-const COMP_PAGES = ['COMP I', 'COMP II']
+const GLOBAL_PAGES = ['COMP', 'MASTER']
 
 async function openPage(page: string) {
   const { useGroovebox } = await import('@/composables/useGroovebox.ts')
@@ -82,9 +87,20 @@ async function openPage(page: string) {
   const { default: HardwareEncoder } = await import('@/components/Hardware/HardwareEncoder.vue')
 
   const { state } = useGroovebox()
-  const settings = (COMP_PAGES.includes(page)
-    ? state.value.compression
-    : state.value.tracks[0]!) as unknown as Record<string, unknown>
+  const groups = GLOBAL_PAGES.includes(page)
+    ? [state.value.compression, state.value.master]
+    : [state.value.tracks[0]!]
+  // A global page can have knobs of both groups: read and write them as one set
+  const settings: Record<string, unknown> = {}
+  for (const group of groups as unknown as Record<string, unknown>[]) {
+    for (const name of Object.keys(group)) {
+      Object.defineProperty(settings, name, {
+        enumerable: true,
+        get: () => group[name],
+        set: (value) => (group[name] = value),
+      })
+    }
+  }
   for (const knob of PAGES[page]!) if (knob) settings[knob[0]] = knob[1]
 
   const wrapper = mount(Parameters)
@@ -173,9 +189,9 @@ describe('Parameters', () => {
   })
 
   it.each([
-    { page: 'COMP I', params: ['THRESHOLD-33.0dB', 'RATIO7x', 'ATTACK0.18s', 'MAKEUP2.5dB'] },
+    { page: 'COMP', params: ['THRESHOLD-33.0dB', 'RATIO7x', 'ATTACK0.18s', 'MAKEUP2.5dB'] },
     // The display always has 4 places, like on the pages of a track with fewer knobs
-    { page: 'COMP II', params: ['RELEASE0.19s', '', '', ''] },
+    { page: 'MASTER', params: ['DJ FILTER0.20', 'CRACKLE0.30', 'WOBBLE0.40', 'RELEASE0.19s'] },
   ])('shows the settings of the $page page, with units', async ({ page, params }) => {
     const { wrapper } = await openPage(page)
 
@@ -187,7 +203,8 @@ describe('Parameters', () => {
     { page: 'Mix', index: 1, value: -1, shown: 'PAN-1.00' },
     { page: 'Sound I', index: 0, value: -12, shown: 'PITCH-12' },
     { page: 'Sound II', index: 2, value: 1, shown: 'TIME1/8' },
-    { page: 'COMP I', index: 3, value: 6, shown: 'MAKEUP6.0dB' },
+    { page: 'COMP', index: 3, value: 6, shown: 'MAKEUP6.0dB' },
+    { page: 'MASTER', index: 0, value: -1, shown: 'DJ FILTER-1.00' },
   ])(
     'shows as many decimals as the step of the knob: $shown',
     async ({ page, index, value, shown }) => {
@@ -200,7 +217,7 @@ describe('Parameters', () => {
     },
   )
 
-  it.each(COMP_PAGES)(
+  it.each(GLOBAL_PAGES)(
     'shows the %s page as G Global, with empty knobs after its own',
     async (page) => {
       const { wrapper } = await openPage(page)
@@ -237,7 +254,7 @@ describe('Parameters', () => {
     },
   )
 
-  it('has 8 page buttons, with ENV after both Sound pages and both COMP pages before Timing', async () => {
+  it('has 8 page buttons, with ENV after both Sound pages and COMP and MASTER before Timing', async () => {
     const { wrapper } = await openPage('Mix')
 
     expect(wrapper.findAll('.pages button').map((button) => button.text().trim())).toEqual([
@@ -246,8 +263,8 @@ describe('Parameters', () => {
       'Sound II',
       'ENV',
       'CRUSH',
-      'COMP I',
-      'COMP II',
+      'COMP',
+      'MASTER',
       'Timing',
     ])
   })
@@ -300,7 +317,7 @@ describe('Parameters', () => {
   })
 
   describe('compression curve', () => {
-    it.each(COMP_PAGES)(
+    it.each(GLOBAL_PAGES)(
       'replaces the bars on the %s page, with a diagonal for no compression',
       async (page) => {
         const { wrapper } = await openPage(page)
@@ -313,7 +330,7 @@ describe('Parameters', () => {
     )
 
     it('runs from left to right, with a higher output further up', async () => {
-      const { wrapper } = await openPage('COMP I')
+      const { wrapper } = await openPage('COMP')
       const points = wrapper
         .find('.wave .curve')
         .attributes('points')!
@@ -328,11 +345,14 @@ describe('Parameters', () => {
     })
 
     it.each([
-      { page: 'COMP I', setting: 'threshold', index: 0, value: -50, changes: true },
-      { page: 'COMP I', setting: 'ratio', index: 1, value: 15, changes: true },
-      { page: 'COMP I', setting: 'attack', index: 2, value: 0.9, changes: false },
-      { page: 'COMP I', setting: 'makeup', index: 3, value: 6, changes: true },
-      { page: 'COMP II', setting: 'release', index: 0, value: 0.9, changes: false },
+      { page: 'COMP', setting: 'threshold', index: 0, value: -50, changes: true },
+      { page: 'COMP', setting: 'ratio', index: 1, value: 15, changes: true },
+      { page: 'COMP', setting: 'attack', index: 2, value: 0.9, changes: false },
+      { page: 'COMP', setting: 'makeup', index: 3, value: 6, changes: true },
+      { page: 'MASTER', setting: 'djFilter', index: 0, value: -0.9, changes: false },
+      { page: 'MASTER', setting: 'crackle', index: 1, value: 0.9, changes: false },
+      { page: 'MASTER', setting: 'wobble', index: 2, value: 0.9, changes: false },
+      { page: 'MASTER', setting: 'release', index: 3, value: 0.9, changes: false },
     ])('changes with $setting: $changes', async ({ page, setting, index, value, changes }) => {
       const { wrapper, knobs, settings } = await openPage(page)
       const points = () => wrapper.find('.wave .curve').attributes('points')
@@ -347,7 +367,7 @@ describe('Parameters', () => {
     })
 
     it('rises with the make-up gain', async () => {
-      const { wrapper, settings } = await openPage('COMP I')
+      const { wrapper, settings } = await openPage('COMP')
       const { useGroovebox } = await import('@/composables/useGroovebox.ts')
       /** The y of every point, from 0 at the top to 100 at the bottom. */
       const heights = () =>
@@ -367,7 +387,7 @@ describe('Parameters', () => {
       })
     })
 
-    it.each(Object.keys(PAGES).filter((page) => !COMP_PAGES.includes(page)))(
+    it.each(Object.keys(PAGES).filter((page) => !GLOBAL_PAGES.includes(page)))(
       'is not on the %s page, which shows bars',
       async (page) => {
         const { wrapper } = await openPage(page)
@@ -381,7 +401,7 @@ describe('Parameters', () => {
 
   describe('mix wave', () => {
     async function openMix() {
-      const { wrapper, knobs } = await openPage('COMP I')
+      const { wrapper, knobs } = await openPage('COMP')
       const { useGroovebox } = await import('@/composables/useGroovebox.ts')
       const groovebox = useGroovebox()
       await flushPromises()
@@ -418,8 +438,8 @@ describe('Parameters', () => {
       return { wrapper, knobs, heights, play }
     }
 
-    it('is on the COMP II page too', async () => {
-      const { wrapper } = await openPage('COMP II')
+    it('is on the MASTER page too', async () => {
+      const { wrapper } = await openPage('MASTER')
       await flushPromises()
 
       for (const shape of ['before', 'after', 'reduction']) {
@@ -826,7 +846,7 @@ describe('Parameters', () => {
       expect(bars()[MIDDLE]).toBeCloseTo(25)
     })
 
-    it('finishes the sweep after a visit to the COMP I page', async () => {
+    it('finishes the sweep after a visit to the COMP page', async () => {
       const { wrapper, start, dimmed, run } = await openHit()
       const open = (page: string) =>
         wrapper
@@ -837,7 +857,7 @@ describe('Parameters', () => {
       start()
       await nextTick()
       await run(20)
-      await open('COMP I')
+      await open('COMP')
       await run(20)
       await open('Mix')
       await run(20)

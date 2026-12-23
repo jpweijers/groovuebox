@@ -1,4 +1,4 @@
-import type { Compression } from '@/domain/sound-parameters.ts'
+import type { Compression, Master } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
 
 export interface PersistedState {
@@ -8,6 +8,7 @@ export interface PersistedState {
   selectedTrack: number
   tracks: Track[]
   compression: Compression
+  master: Master
 }
 
 /** The hit of a track that is sounding, as it was when it started. */

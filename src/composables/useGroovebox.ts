@@ -13,9 +13,11 @@ import { audioEngine, type AudibleState } from '@/audio/AudioEngine.ts'
 import { throttlePerFrame } from '@/composables/throttlePerFrame.ts'
 import {
   COMPRESSION_PARAMETERS,
+  MASTER_PARAMETERS,
   TRACK_PARAMETERS,
   toAllowedValue,
   type CompressionParameterName,
+  type MasterParameterName,
   type TrackParameterName,
   type TrackParameters,
 } from '@/domain/sound-parameters.ts'
@@ -102,6 +104,7 @@ watch(
   () => ({
     tempo: persistedState.value.tempo,
     compression: persistedState.value.compression,
+    master: persistedState.value.master,
     tracks: persistedState.value.tracks,
     soloedTrackIds: runtimeState.value.soloedTrackIds,
   }),
@@ -214,6 +217,11 @@ export function useGroovebox() {
     compression[name] = toAllowedValue(COMPRESSION_PARAMETERS[name], value)
   }
 
+  function setMasterParameter(name: MasterParameterName, value: number): void {
+    const { master } = persistedState.value
+    master[name] = toAllowedValue(MASTER_PARAMETERS[name], value)
+  }
+
   function setBpm(bpm: number): void {
     persistedState.value.tempo = toAllowedTempo(bpm)
   }
@@ -259,6 +267,7 @@ export function useGroovebox() {
     stop,
     setTrackParameter,
     setCompressionParameter,
+    setMasterParameter,
     setBpm,
     toggleMute,
     toggleSolo,

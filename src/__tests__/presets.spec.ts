@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createGroovebox } from '@/domain/create.ts'
 import { PRESETS, applyPreset, parseSteps } from '@/domain/presets.ts'
-import { toCompression, toTrackParameters } from '@/domain/sound-parameters.ts'
+import { toCompression, toMaster, toTrackParameters } from '@/domain/sound-parameters.ts'
 import { TRACK_TYPES } from '@/domain/track-types.ts'
 
 describe('parseSteps', () => {
@@ -204,5 +204,32 @@ describe('applyPreset', () => {
     applyPreset(wrecked, PRESETS[0]!)
 
     expect(wrecked).toEqual(copy)
+  })
+})
+
+describe('the master effects of a preset', () => {
+  const presetNamed = (name: string) => PRESETS.find((preset) => preset.name === name)!
+
+  it('are set by the preset', () => {
+    const result = applyPreset(createGroovebox(), {
+      ...presetNamed('House'),
+      master: { djFilter: -0.5 },
+    })
+
+    expect(result.master).toEqual(toMaster({ djFilter: -0.5 }))
+  })
+
+  it('go to their defaults with a preset that leaves them out', () => {
+    const state = { ...createGroovebox(), master: toMaster({ djFilter: 0.8, crackle: 0.4 }) }
+
+    expect(applyPreset(state, presetNamed('House')).master).toEqual(toMaster())
+  })
+
+  it.each(['Boom Bap', 'Trip Hop'])('turn the crackle on with %s, and off with House', (name) => {
+    const crackling = applyPreset(createGroovebox(), presetNamed(name))
+    expect(crackling.master.crackle).toBeGreaterThan(0)
+    expect(crackling.master.crackle).toBeLessThanOrEqual(0.5)
+
+    expect(applyPreset(crackling, presetNamed('House')).master.crackle).toBe(0)
   })
 })

@@ -12,6 +12,7 @@ export const tripHop: Preset = {
   name: 'Trip Hop',
   folder: 'triphop',
   tempo: 85,
+  master: { crackle: 0.3 },
   tracks: {
     kick: {
       steps: 'x------x-xx-----',

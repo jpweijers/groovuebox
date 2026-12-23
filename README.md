@@ -11,14 +11,14 @@ It's made for a tablet at a party. Anybody can walk up and change the groove. It
 - **Velocity per step.** Drag a step up or down.
 - **Effects per track.** Volume, pan, reverb, pitch, filter, decay, drive, synced delay and a bitcrusher.
 - **Timing per track.** Swing on 8ths or 16ths. Offset pushes a track ahead of or behind the beat. Bars plays a track once every 1, 2, 4, 8 or 16 bars, for long loops.
-- **Compressor** on the mix.
+- **DJ filter**, **vinyl crackle**, **tape wobble** and **compressor** on the mix.
 - **Mute, solo** and a tempo from 40 to 240 BPM.
 - **Saves as you play.** Reload and the groove is still there.
 
 ## How to play
 
 - **Tracks** (top left): the arrows switch presets. T01–T08 select a track. Mute and Solo act on the selected track.
-- **Parameters** (middle): a display and four knobs. The buttons below switch pages. The COMP pages set the compressor for the whole mix. The rest act on the selected track.
+- **Parameters** (middle): a display and four knobs. The buttons below switch pages. The COMP and MASTER pages set the DJ filter, the vinyl crackle, the tape wobble and the compressor for the whole mix. The rest act on the selected track.
 - **Global** (top right): tempo, Play and Stop. Hold **Clear All** to empty every track. Hold **Reset** to get the preset back.
 - **Sequencer** (bottom): tap a step to toggle it. Drag it up or down to set its velocity.
 

@@ -6,6 +6,7 @@ export const boomBap: Preset = {
   name: 'Boom Bap',
   folder: 'boom-bap',
   tempo: 77,
+  master: { crackle: 0.3 },
   tracks: {
     kick: {
       steps: 'x------x--x-----',

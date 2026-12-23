@@ -11,9 +11,11 @@ import HardwareButton from '@/components/Hardware/HardwareButton.vue'
 import { trackTypeLabel } from '@/domain/track-types.ts'
 import {
   COMPRESSION_PARAMETERS,
+  MASTER_PARAMETERS,
   TRACK_PARAMETERS,
   formatValue,
   type CompressionParameterName,
+  type MasterParameterName,
   type SoundParameter,
   type TrackParameterName,
   type TrackParameters,
@@ -33,7 +35,8 @@ interface Page {
 
 const KNOBS_PER_PAGE = 4
 
-const { state, selectedTrack, setTrackParameter, setCompressionParameter } = useGroovebox()
+const { state, selectedTrack, setTrackParameter, setCompressionParameter, setMasterParameter } =
+  useGroovebox()
 
 const pages = computed<Page[]>(() => [
   { name: 'Mix', knobs: trackKnobs('volume', 'pan', 'reverb') },
@@ -41,12 +44,12 @@ const pages = computed<Page[]>(() => [
   { name: 'Sound II', knobs: trackKnobs('delay', 'delayFeedback', 'delayDivision') },
   { name: 'ENV', knobs: trackKnobs('attack', 'hold', 'decay') },
   { name: 'CRUSH', knobs: trackKnobs('bitDepth', 'sampleRateReduction') },
+  { name: 'COMP', global: true, knobs: compressionKnobs('threshold', 'ratio', 'attack', 'makeup') },
   {
-    name: 'COMP I',
+    name: 'MASTER',
     global: true,
-    knobs: compressionKnobs('threshold', 'ratio', 'attack', 'makeup'),
+    knobs: [...masterKnobs('djFilter', 'crackle', 'wobble'), ...compressionKnobs('release')],
   },
-  { name: 'COMP II', global: true, knobs: compressionKnobs('release') },
   { name: 'Timing', knobs: trackKnobs('swing', 'swingDivision', 'offset', 'bars') },
 ])
 
@@ -67,6 +70,14 @@ function compressionKnobs(...names: CompressionParameterName[]): Knob[] {
     parameter: COMPRESSION_PARAMETERS[name],
     value: state.value.compression[name],
     set: (value) => setCompressionParameter(name, Number(value)),
+  }))
+}
+
+function masterKnobs(...names: MasterParameterName[]): Knob[] {
+  return names.map((name) => ({
+    parameter: MASTER_PARAMETERS[name],
+    value: state.value.master[name],
+    set: (value) => setMasterParameter(name, Number(value)),
   }))
 }
 

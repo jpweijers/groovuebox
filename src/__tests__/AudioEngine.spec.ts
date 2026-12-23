@@ -4,20 +4,25 @@ import { createGroovebox } from '@/domain/create.ts'
 import { makeupGainDb, toDb, toLinear } from '@/audio/compression.ts'
 import {
   FakeAudioContext,
+  type FakeDelay,
+  type FakeFilter,
   FakeGain,
   type FakeNode,
   installFakeWebAudio,
   isHeard,
 } from './fakeWebAudio'
-import { DELAY_SKIP_MARGIN_SECONDS, delayTailSeconds } from '@/audio/TrackChannel.ts'
+import {
+  DELAY_SKIP_MARGIN_SECONDS,
+  GLIDE_SETTLE_SECONDS,
+  delayTailSeconds,
+} from '@/audio/TrackChannel.ts'
 
 type Engine = (typeof import('@/audio/AudioEngine.ts'))['audioEngine']
 
 async function openEngine(): Promise<Engine> {
   vi.resetModules()
   const { audioEngine } = await import('@/audio/AudioEngine.ts')
-  const { tempo, compression, tracks } = createGroovebox()
-  audioEngine.update({ tempo, compression, tracks, soloedTrackIds: [] })
+  audioEngine.update({ ...createGroovebox(), soloedTrackIds: [] })
   return audioEngine
 }
 
@@ -207,12 +212,11 @@ describe('the make-up gain', () => {
     engine: Engine,
     compression: Partial<ReturnType<typeof createGroovebox>['compression']>,
   ) {
-    const { tempo, tracks, compression: current } = createGroovebox()
+    const state = createGroovebox()
     engine.update({
-      tempo,
-      tracks,
+      ...state,
       soloedTrackIds: [],
-      compression: { ...current, ...compression },
+      compression: { ...state.compression, ...compression },
     })
   }
 
@@ -346,6 +350,451 @@ describe('measuring the mix', () => {
     expect(second.after).toBe(first.after)
     expect(second.before.every((sample) => sample === 0.125)).toBe(true)
     expect(second.after.every((sample) => sample === 0.375)).toBe(true)
+  })
+})
+
+describe('the DJ filter', () => {
+  const SETTLE_MS = GLIDE_SETTLE_SECONDS * 1000
+
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  /** A real sample rate, so that half of it doesn't limit the cutoffs. */
+  class FullRate extends FakeAudioContext {
+    override readonly sampleRate: number = 48_000
+  }
+
+  async function openFilter({ context: Context = FullRate, saved = 0 } = {}) {
+    vi.stubGlobal('AudioContext', Context)
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const state = createGroovebox()
+    const set = (djFilter: number) =>
+      audioEngine.update({
+        ...state,
+        master: { ...state.master, djFilter },
+        soloedTrackIds: [],
+      })
+    set(saved)
+    await audioEngine.start()
+
+    const context = FakeAudioContext.current
+    const { compressor, gains, analysers, allDelays } = context
+    const lookahead = allDelays.find((delay) => delay.outputs.includes(analysers[0]!))!
+    /** Where tracks and reverb come together. Without wobble it goes straight into `master`. */
+    const music = gains.find((gain) => context.convolvers[0]!.outputs.includes(gain))!
+    const master = music.outputs[0]!
+    const lowpass = () => master.outputs[0] as FakeFilter
+    const highpass = () => lowpass().outputs[0] as FakeFilter
+    const straight = [compressor, lookahead]
+    return { context, set, master, lowpass, highpass, straight }
+  }
+
+  it('is not in the path at 0', async () => {
+    const { master, straight } = await openFilter()
+
+    expect(master.outputs).toEqual(straight)
+  })
+
+  it('takes away the highs to the left, with the lowpass only', async () => {
+    const { set, lowpass, highpass } = await openFilter()
+
+    set(-0.5)
+    expect(lowpass().type).toBe('lowpass')
+    expect(lowpass().frequency.value).toBeCloseTo(Math.sqrt(20_000 * 100))
+    expect(highpass().frequency.value).toBe(20)
+
+    set(-1)
+    expect(lowpass().frequency.value).toBeCloseTo(100)
+    expect(highpass().frequency.value).toBe(20)
+  })
+
+  it('takes away the lows to the right, with the highpass only', async () => {
+    const { set, lowpass, highpass } = await openFilter()
+
+    set(0.5)
+    expect(highpass().type).toBe('highpass')
+    expect(highpass().frequency.value).toBeCloseTo(Math.sqrt(20 * 5_000))
+    expect(lowpass().frequency.value).toBe(20_000)
+
+    set(1)
+    expect(highpass().frequency.value).toBeCloseTo(5_000)
+    expect(lowpass().frequency.value).toBe(20_000)
+  })
+
+  it('keeps both cutoffs at or below half the sample rate', async () => {
+    // The fake context samples at 100 Hz
+    const { set, lowpass, highpass } = await openFilter({ context: FakeAudioContext as never })
+
+    set(1)
+
+    expect(lowpass().frequency.value).toBe(50)
+    expect(highpass().frequency.value).toBe(50)
+  })
+
+  it('glides to its value from its open end', async () => {
+    const { set, lowpass } = await openFilter()
+
+    set(-1)
+
+    expect(lowpass().frequency.events.map((event) => event.method)).toEqual(['setTargetAtTime'])
+  })
+
+  it('sits in front of the compressor and the before measurement', async () => {
+    const { set, master, lowpass, highpass, straight } = await openFilter()
+
+    set(-0.5)
+
+    expect(master.outputs).toEqual([lowpass()])
+    expect(highpass().outputs).toEqual(straight)
+  })
+
+  it('is wired out only after the glide back to 0 has settled', async () => {
+    const { set, master, lowpass, highpass, straight } = await openFilter()
+    set(-0.5)
+    const [low, high] = [lowpass(), highpass()]
+
+    set(0)
+    expect(low.frequency.value).toBe(20_000)
+    vi.advanceTimersByTime(SETTLE_MS - 1)
+    expect(master.outputs).toEqual([low])
+
+    vi.advanceTimersByTime(1)
+    expect(master.outputs).toEqual(straight)
+    expect(low.outputs).toEqual([])
+    expect(high.outputs).toEqual([])
+  })
+
+  it('stays in when the knob is turned again before that', async () => {
+    const { set, master, lowpass } = await openFilter()
+    set(-0.5)
+    const low = lowpass()
+
+    set(0)
+    vi.advanceTimersByTime(SETTLE_MS / 2)
+    set(0.5)
+    vi.advanceTimersByTime(SETTLE_MS * 10)
+
+    expect(master.outputs).toEqual([low])
+  })
+
+  it('leaves the wiring alone while it stays in the path', async () => {
+    const { set, master, lowpass, highpass } = await openFilter()
+    set(-0.5)
+    const nodes = [master, lowpass(), highpass()]
+    const disconnects = nodes.map((node) => vi.spyOn(node, 'disconnect'))
+    const connects = nodes.map((node) => vi.spyOn(node, 'connect'))
+
+    set(-0.6)
+    set(0.5)
+    set(0)
+    vi.advanceTimersByTime(SETTLE_MS / 2)
+    set(0.3)
+    vi.advanceTimersByTime(SETTLE_MS * 10)
+
+    for (const spy of [...disconnects, ...connects]) expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('comes back with the same filters', async () => {
+    const { context, set, lowpass } = await openFilter()
+    set(-0.5)
+    const low = lowpass()
+    const filters = context.filters.length
+
+    set(0)
+    vi.advanceTimersByTime(SETTLE_MS)
+    set(0.5)
+
+    expect(lowpass()).toBe(low)
+    expect(context.filters).toHaveLength(filters)
+  })
+
+  it('is in from the start with a saved value', async () => {
+    const { lowpass, highpass, straight } = await openFilter({ saved: -1 })
+
+    expect(lowpass().frequency.value).toBeCloseTo(100)
+    expect(highpass().outputs).toEqual(straight)
+  })
+})
+
+describe('the crackle', () => {
+  async function openCrackle(crackle = 0.4) {
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const state = createGroovebox()
+    const update = (master: Partial<typeof state.master>, soloedTrackIds: string[] = []) => {
+      Object.assign(state.master, master)
+      audioEngine.update({ ...state, soloedTrackIds })
+    }
+    update({ crackle })
+
+    /** The loops that were started: only the crackle loops. */
+    const loops = () => (FakeAudioContext.instances[0]?.sources ?? []).filter(({ loop }) => loop)
+    /** The loops that were not told to stop. */
+    const running = () => loops().filter(({ stoppedAt }) => stoppedAt === null)
+    const gainOf = (source: FakeNode) => (source.outputs[0] as FakeGain).gain
+    return { engine: audioEngine, state, update, loops, running, gainOf }
+  }
+
+  it('starts with Play, at the level of the knob', async () => {
+    const { engine, loops, running, gainOf } = await openCrackle(0.4)
+    expect(loops()).toHaveLength(0)
+
+    await engine.start()
+
+    expect(running()).toHaveLength(1)
+    expect(running()[0]!.startedAt).not.toBeNull()
+    expect(isHeard(running()[0]!)).toBe(true)
+    // From silence, so that it doesn't click
+    expect(gainOf(running()[0]!).events).toEqual([
+      { method: 'setTargetAtTime', value: 0.4, time: 0 },
+    ])
+  })
+
+  it('plays nothing with the knob at 0', async () => {
+    const { engine, loops } = await openCrackle(0)
+
+    await engine.start()
+
+    expect(loops()).toHaveLength(0)
+  })
+
+  it('starts and stops with the knob during playback', async () => {
+    const { engine, update, loops, running, gainOf } = await openCrackle(0)
+    await engine.start()
+
+    update({ crackle: 0.2 })
+    expect(running()).toHaveLength(1)
+
+    update({ crackle: 0.6 })
+    expect(loops()).toHaveLength(1)
+    expect(gainOf(loops()[0]!).value).toBe(0.6)
+
+    update({ crackle: 0 })
+    expect(running()).toHaveLength(0)
+    expect(gainOf(loops()[0]!).value).toBe(0)
+  })
+
+  it('stays off when the knob is turned without playback', async () => {
+    const { engine, update, running } = await openCrackle(0)
+    await engine.start()
+    engine.stop()
+
+    update({ crackle: 0.5 })
+
+    expect(running()).toHaveLength(0)
+  })
+
+  it('fades out on Stop, and only then ends', async () => {
+    const { engine, loops, gainOf } = await openCrackle()
+    await engine.start()
+    FakeAudioContext.current.currentTime = 3
+
+    engine.stop()
+
+    const [loop] = loops()
+    expect(gainOf(loop!).events.slice(-1)).toEqual([
+      { method: 'setTargetAtTime', value: 0, time: 3 },
+    ])
+    expect(loop!.stoppedAt).toBeCloseTo(3 + GLIDE_SETTLE_SECONDS)
+  })
+
+  it('starts once on Play after Stop, with the same loop', async () => {
+    const { engine, loops, running } = await openCrackle()
+    await engine.start()
+    engine.stop()
+
+    await engine.start()
+
+    expect(running()).toHaveLength(1)
+    expect(loops()).toHaveLength(2)
+    expect(loops()[1]!.buffer).toBe(loops()[0]!.buffer)
+  })
+
+  it('does not start for a Play that was stopped before it was ready', async () => {
+    const { engine, loops } = await openCrackle()
+
+    const starting = engine.start()
+    engine.stop()
+
+    expect(await starting).toBe(false)
+    expect(loops()).toHaveLength(0)
+  })
+
+  it('goes through the DJ filter to the compressor', async () => {
+    const { engine, update, running } = await openCrackle()
+    await engine.start()
+    const { compressor, filters } = FakeAudioContext.current
+    const trackFilters = filters.length
+
+    update({ djFilter: -0.5 })
+
+    const [lowpass, highpass] = filters.slice(trackFilters)
+    const gain = running()[0]!.outputs[0]!
+    expect(reaches(gain, lowpass!)).toBe(true)
+    expect(reaches(highpass!, compressor)).toBe(true)
+    // Not around it either
+    lowpass!.disconnect()
+    expect(reaches(gain, compressor)).toBe(false)
+  })
+
+  it('stays on when a track is soloed', async () => {
+    const { engine, state, update, running } = await openCrackle()
+    await engine.start()
+
+    update({}, [state.tracks[0]!.id])
+
+    expect(running()).toHaveLength(1)
+    expect(isHeard(running()[0]!)).toBe(true)
+  })
+})
+
+describe('the wobble', () => {
+  const SETTLE_MS = GLIDE_SETTLE_SECONDS * 1000
+
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  async function openWobble(saved = 0) {
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const state = createGroovebox()
+    const set = (wobble: number) =>
+      audioEngine.update({
+        ...state,
+        master: { ...state.master, crackle: 0.5, wobble },
+        soloedTrackIds: [],
+      })
+    set(saved)
+    await audioEngine.start()
+
+    const context = FakeAudioContext.current
+    const { gains, oscillators } = context
+    /** Where tracks and reverb come together. */
+    const music = gains.find((gain) => context.convolvers[0]!.outputs.includes(gain))!
+    /** Where the crackle joins them. */
+    const master = gains.find((gain) => gain.outputs.includes(context.compressor))!
+    const delay = () => music.outputs[0] as FakeDelay
+    /** The oscillators that move the delay, with their depth in seconds. */
+    const drifts = () =>
+      oscillators
+        .filter(({ running }) => running)
+        .map((oscillator) => {
+          const depth = oscillator.outputs[0] as FakeGain
+          expect(depth.modulates).toEqual([delay().delayTime])
+          return { hz: oscillator.frequency.value, depth: depth.gain.value }
+        })
+    return { context, set, music, master, delay, drifts }
+  }
+
+  it('is not in the path at 0, and runs nothing', async () => {
+    const { context, music, master } = await openWobble()
+
+    expect(music.outputs).toEqual([master])
+    expect(context.oscillators).toHaveLength(0)
+  })
+
+  it('bends the tracks and the reverb', async () => {
+    const { set, music, master, delay } = await openWobble()
+
+    set(0.5)
+
+    expect(music.outputs).toHaveLength(1)
+    expect(delay().outputs).toEqual([master])
+  })
+
+  it.each([0.01, 0.5, 1])('keeps the delay time above 0 and under 10 ms at %d', async (value) => {
+    const { set, delay, drifts } = await openWobble()
+
+    set(value)
+
+    const base = delay().delayTime.value
+    const depth = drifts().reduce((sum, drift) => sum + drift.depth, 0)
+    expect(depth).toBeGreaterThan(0)
+    expect(base).toBeGreaterThan(depth)
+    expect(base + depth).toBeLessThan(0.01)
+    expect(base + depth).toBeLessThanOrEqual(delay().maxDelayTime)
+  })
+
+  it('drifts slowly by about 1% at full, with a much smaller flutter on top', async () => {
+    const { set, drifts } = await openWobble()
+
+    set(1)
+
+    // How fast the delay time changes is how much the pitch changes
+    const [slow, fast] = drifts().map(({ hz, depth }) => ({ hz, bend: 2 * Math.PI * hz * depth }))
+    expect(slow!.hz).toBe(0.5)
+    expect(slow!.bend).toBeCloseTo(0.01, 4)
+    expect(fast!.hz).toBe(6)
+    expect(fast!.bend).toBeGreaterThan(0)
+    expect(fast!.bend).toBeLessThan(slow!.bend / 4)
+  })
+
+  it('comes in at a delay of 0, and glides from there', async () => {
+    const { set, delay } = await openWobble()
+
+    set(1)
+
+    expect(delay().delayTime.events.map(({ method }) => method)).toEqual(['setTargetAtTime'])
+  })
+
+  it('is wired out only after the glide back to 0 has settled, and stops its oscillators', async () => {
+    const { set, music, master, delay, drifts } = await openWobble()
+    set(1)
+    const wobbling = delay()
+
+    set(0)
+    expect(wobbling.delayTime.value).toBe(0)
+    vi.advanceTimersByTime(SETTLE_MS - 1)
+    expect(music.outputs).toEqual([wobbling])
+
+    vi.advanceTimersByTime(1)
+    expect(music.outputs).toEqual([master])
+    expect(wobbling.outputs).toEqual([])
+    expect(drifts()).toEqual([])
+  })
+
+  it('stays in, untouched, when the knob is turned up again before that', async () => {
+    const { set, music, delay, drifts } = await openWobble()
+    set(1)
+    const wobbling = delay()
+    const disconnect = vi.spyOn(music, 'disconnect')
+
+    set(0)
+    vi.advanceTimersByTime(SETTLE_MS / 2)
+    set(0.5)
+    vi.advanceTimersByTime(SETTLE_MS * 10)
+
+    expect(music.outputs).toEqual([wobbling])
+    expect(disconnect).not.toHaveBeenCalled()
+    expect(drifts()).toHaveLength(2)
+  })
+
+  it('comes back after it was wired out', async () => {
+    const { set, master, delay, drifts } = await openWobble()
+    set(1)
+    set(0)
+    vi.advanceTimersByTime(SETTLE_MS)
+
+    set(0.5)
+
+    expect(delay().outputs).toEqual([master])
+    expect(drifts()).toHaveLength(2)
+  })
+
+  it('is in from the start with a saved value', async () => {
+    const { master, delay } = await openWobble(0.5)
+
+    expect(delay().outputs).toEqual([master])
+  })
+
+  it('leaves the crackle alone', async () => {
+    const { context, set, delay } = await openWobble()
+    set(1)
+    const crackle = context.sources.find(({ loop }) => loop)!
+
+    expect(reaches(crackle, delay())).toBe(false)
+    expect(reaches(crackle, context.compressor)).toBe(true)
   })
 })
 
@@ -539,12 +988,12 @@ describe('the shared reverb', () => {
     expect(context.convolvers).toHaveLength(1)
   })
 
-  it('plays the impulse into master', async () => {
+  it('plays the impulse into the mix', async () => {
     const { context, master } = await openWithTracks(2)
     const [reverb] = context.convolvers
 
     expect(reverb!.buffer).toBeTruthy()
-    expect(reverb!.outputs).toEqual([master])
+    expect(reaches(reverb!, master)).toBe(true)
   })
 
   it('is fed by the reverb send of every channel', async () => {
@@ -558,7 +1007,7 @@ describe('the shared reverb', () => {
     }
   })
 
-  it('stays connected to master when a track is removed, and the others still feed it', async () => {
+  it('stays connected to the mix when a track is removed, and the others still feed it', async () => {
     const { context, master, update, tracks } = await openWithTracks(3)
     const reverb = context.convolvers[0]!
     const [removed, ...remaining] = context.filters
@@ -566,7 +1015,7 @@ describe('the shared reverb', () => {
     update(tracks.slice(1, 3))
 
     expect(context.convolvers).toHaveLength(1)
-    expect(reverb.outputs).toEqual([master])
+    expect(reaches(reverb, master)).toBe(true)
     expect(reaches(removed!, reverb)).toBe(false)
     expect(sendsInto(context, reverb)).toHaveLength(2)
     for (const filter of remaining) expect(reaches(filter, reverb)).toBe(true)

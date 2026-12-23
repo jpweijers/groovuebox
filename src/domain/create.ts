@@ -1,6 +1,6 @@
 import { STEP_COUNT } from '@/domain/steps.ts'
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
-import { toCompression, toTrackParameters } from '@/domain/sound-parameters.ts'
+import { toCompression, toMaster, toTrackParameters } from '@/domain/sound-parameters.ts'
 import type { Track } from '@/domain/track.interface.ts'
 import { TRACK_TYPES } from '@/domain/track-types.ts'
 import type { Preset } from '@/domain/preset.interface.ts'
@@ -17,6 +17,7 @@ export function createGroovebox(preset: Preset = PRESETS[0]!): PersistedState {
     tempo: preset.tempo,
     tracks: TRACK_TYPES.map((trackType) => createTrack(preset, trackType)),
     compression: toCompression(),
+    master: toMaster(),
   }
 }
 
