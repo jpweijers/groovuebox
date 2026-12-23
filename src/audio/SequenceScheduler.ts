@@ -1,18 +1,26 @@
 import type { Track } from '@/domain/track.interface'
 import { STEP_COUNT } from '@/domain/steps.ts'
 import { followsTempo } from '@/domain/track-types.ts'
+import { FILL } from '@/domain/fill.ts'
 import { audioEngine, type ScheduledHit } from './AudioEngine'
 import type { Ticker } from './tickers'
 
 export const SCHEDULER_INTERVAL_MS = 25
 const AUDIO_LOOKAHEAD_SECONDS = 0.1
 const START_DELAY_SECONDS = 0.05
+/** REPEAT repeats an eighth. */
+const REPEATED_STEPS = 2
+const STEPS_PER_BEAT = 4
 
 type SchedulerOptions = {
   getTempo: () => number
   /** The tempo of the current preset, at which samples play at their own speed. */
   getPresetTempo: () => number
   getTracks: () => Track[]
+  /** Whether FILL is held. Read for every step as it is scheduled. */
+  isFilling: () => boolean
+  /** Whether REPEAT is held. Read for every step as it is scheduled. */
+  isRepeating: () => boolean
   onStep: (step: number) => void
   /** A hit is heard: at its own time, so swing and offset are included. */
   onHit?: (hit: ScheduledHit) => void
@@ -33,6 +41,8 @@ export class SequenceScheduler {
   private bar = 0
   /** Per track id, the last bar in which it played, and the sample it played then. */
   private readonly playedBars = new Map<string, { bar: number; sampleUrl: string }>()
+  /** The step at which REPEAT started, or `null` while it isn't held. */
+  private repeatStart: number | null = null
   private readonly visualTimers = new Set<ReturnType<typeof setTimeout>>()
 
   /** Hits and tempo changes that the engine doesn't have yet. */
@@ -51,6 +61,7 @@ export class SequenceScheduler {
     this.nextStep = 0
     this.bar = 0
     this.playedBars.clear()
+    this.repeatStart = null
     this.scheduledEvents.length = 0
     this.scheduledTempo = this.dispatchedTempo = this.options.getTempo()
 
@@ -93,6 +104,10 @@ export class SequenceScheduler {
       const time = this.nextStepTime
       this.scheduleTempo(time)
       this.scheduleHit(step, time)
+      // Early enough for a hit with an early offset
+      if (step % STEPS_PER_BEAT === 0) {
+        audioEngine.bringBackTape(time - this.getMaximumEarlyOffset())
+      }
       this.scheduleVisual(time, () => this.options.onStep(step))
       this.advance()
     }
@@ -123,18 +138,21 @@ export class SequenceScheduler {
   }
 
   private scheduleHit(stepIndex: number, straightTime: number): void {
+    const repeatedStep = this.repeatedStep(stepIndex)
+
     for (const track of this.options.getTracks()) {
-      const step = track.steps[stepIndex]
+      if (!track.sampleUrl) continue
 
-      if (!step?.active || !track.sampleUrl || this.isResting(track)) continue
-
-      this.playedBars.set(track.id, { bar: this.bar, sampleUrl: track.sampleUrl })
+      // A track that plays once in several bars is a long loop: starting it again would put it out of step
+      const playedStep = track.bars > 1 ? stepIndex : repeatedStep
+      const velocity = this.ownVelocity(track, playedStep) ?? this.fillVelocity(track, playedStep)
+      if (velocity === null) continue
 
       const hit: ScheduledHit = {
         trackId: track.id,
         time: this.getTrackHitTime(track, stepIndex, straightTime),
         chokeGroup: track.chokeGroup,
-        velocity: step.velocity,
+        velocity,
         pitch: track.pitch,
         tempo: this.scheduledTempo,
         presetTempo: followsTempo(track.type) ? this.options.getPresetTempo() : null,
@@ -153,6 +171,42 @@ export class SequenceScheduler {
       })
       this.scheduleVisual(hit.time, () => this.options.onHit?.(hit))
     }
+  }
+
+  /**
+   * The step to play in place of this one: while REPEAT is held, one of the last steps before it
+   * started. Only what plays comes from there, the timing stays that of the step itself.
+   */
+  private repeatedStep(stepIndex: number): number {
+    if (!this.options.isRepeating()) {
+      this.repeatStart = null
+      return stepIndex
+    }
+
+    this.repeatStart ??= stepIndex
+    const stepsSinceStart = (stepIndex - this.repeatStart + STEP_COUNT) % STEP_COUNT
+    const firstRepeated = this.repeatStart - REPEATED_STEPS + STEP_COUNT
+    return (firstRepeated + (stepsSinceStart % REPEATED_STEPS)) % STEP_COUNT
+  }
+
+  /** How hard the track's own step hits now, or `null` without a hit. */
+  private ownVelocity(track: Track, stepIndex: number): number | null {
+    const step = track.steps[stepIndex]
+    if (!step?.active || this.isResting(track)) return null
+
+    this.playedBars.set(track.id, { bar: this.bar, sampleUrl: track.sampleUrl })
+    return step.velocity
+  }
+
+  /**
+   * How hard FILL hits the track on this step, or `null` without a hit. BARS doesn't hold it back,
+   * and it doesn't count for BARS. A track without steps stays silent.
+   */
+  private fillVelocity(track: Track, stepIndex: number): number | null {
+    const step = FILL[track.type]?.[stepIndex]
+    if (!step?.active || !this.options.isFilling()) return null
+
+    return track.steps.some(({ active }) => active) ? step.velocity : null
   }
 
   /**

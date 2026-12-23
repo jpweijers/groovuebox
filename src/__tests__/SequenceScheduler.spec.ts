@@ -3,7 +3,8 @@ import { audioEngine, type ScheduledHit } from '@/audio/AudioEngine'
 import { SCHEDULER_INTERVAL_MS, SequenceScheduler } from '@/audio/SequenceScheduler'
 import { createIntervalTicker, type Ticker } from '@/audio/tickers'
 import { createGroovebox } from '@/domain/create.ts'
-import type { Track } from '@/domain/track.interface.ts'
+import type { Step, Track } from '@/domain/track.interface.ts'
+import { FILL } from '@/domain/fill.ts'
 
 const TEMPO = 120
 const STEP = 60 / TEMPO / 4
@@ -13,11 +14,15 @@ let hits: { requestedAt: number; time: number }[]
 let scheduler: SequenceScheduler
 let onStep: ReturnType<typeof vi.fn<(step: number) => void>>
 let onHit: ReturnType<typeof vi.fn<(hit: ScheduledHit) => void>>
+let filling: boolean
+let repeating: boolean
 
 beforeEach(() => {
   vi.useFakeTimers()
   now = 0
   hits = []
+  filling = false
+  repeating = false
   onStep = vi.fn<(step: number) => void>()
   onHit = vi.fn<(hit: ScheduledHit) => void>()
   vi.spyOn(audioEngine, 'currentTime', 'get').mockImplementation(() => now)
@@ -39,6 +44,8 @@ function play(settings: Partial<Track>, activeSteps: number[], seconds = 1.9) {
   scheduler = new SequenceScheduler({
     getTempo: () => TEMPO,
     getPresetTempo: () => TEMPO,
+    isFilling: () => filling,
+    isRepeating: () => repeating,
     getTracks: () => [track],
     onStep,
     onHit,
@@ -222,6 +229,8 @@ describe('SequenceScheduler', () => {
       scheduler = new SequenceScheduler({
         getTempo: () => TEMPO,
         getPresetTempo: () => TEMPO,
+        isFilling: () => filling,
+        isRepeating: () => repeating,
         getTracks: () => [track],
         onStep,
         onHit,
@@ -267,5 +276,223 @@ describe('SequenceScheduler', () => {
       expect(hits.length).toBeGreaterThan(afterStart)
       expect(hits[hits.length - 1]!.time).toBeLessThan(now + 0.1)
     })
+  })
+})
+
+const BAR = 16 * STEP
+
+function playTracks(tracks: Track[]) {
+  scheduler = new SequenceScheduler({
+    getTempo: () => TEMPO,
+    getPresetTempo: () => TEMPO,
+    isFilling: () => filling,
+    isRepeating: () => repeating,
+    getTracks: () => tracks,
+    onStep,
+    onHit,
+    ticker: createIntervalTicker(SCHEDULER_INTERVAL_MS),
+  })
+  scheduler.start()
+}
+
+function track(type: Track['type'], activeSteps: number[], settings: Partial<Track> = {}) {
+  const found = createGroovebox().tracks.find((entry) => entry.type === type)!
+  for (const step of activeSteps) found.steps[step] = { active: true, velocity: 0.3 }
+  return { ...found, sampleUrl: `/samples/${type}.flac`, ...settings }
+}
+
+/** The steps of the first bar on which a track is heard, with their velocity. */
+function heard(id: string): [number, number][] {
+  return onHit.mock.calls
+    .map(([hit]) => hit)
+    .filter((hit) => hit.trackId === id)
+    .map((hit): [number, number] => [Math.round((hit.time - 0.05) / STEP), hit.velocity])
+    .filter(([step]) => step < 16)
+}
+
+const activeSteps = (steps: Step[]) => steps.flatMap((step, i) => (step.active ? [i] : []))
+
+describe('SequenceScheduler fill', () => {
+  it('adds the pattern to the snare and the closed hat, around their own hits', () => {
+    const snare = track('snare', [4, 12])
+    const hat = track('closedHat', [0])
+    filling = true
+    playTracks([snare, hat])
+    advance(BAR)
+
+    for (const [filled, pattern, own] of [
+      [snare, FILL.snare!, [4, 12]],
+      [hat, FILL.closedHat!, [0]],
+    ] as const) {
+      const expected = [...new Set([...own, ...activeSteps(pattern)])]
+        .sort((a, b) => a - b)
+        .map((step) => [step, own.includes(step as never) ? 0.3 : pattern[step]!.velocity])
+      expect(heard(filled.id)).toEqual(expected)
+    }
+  })
+
+  it('builds the snare up to sixteenths in the last beat', () => {
+    expect(activeSteps(FILL.snare!).filter((step) => step >= 12)).toEqual([12, 13, 14, 15])
+  })
+
+  it('leaves the other tracks alone', () => {
+    const kick = track('kick', [0])
+    filling = true
+    playTracks([kick])
+    advance(BAR)
+
+    expect(heard(kick.id)).toEqual([[0, 0.3]])
+  })
+
+  it('leaves a track without steps silent', () => {
+    const snare = track('snare', [])
+    filling = true
+    playTracks([snare])
+    advance(BAR)
+
+    expect(heard(snare.id)).toEqual([])
+  })
+
+  it('starts and ends at the next step that is not scheduled yet', () => {
+    // Its own step is past the part of the bar under test
+    const hat = track('closedHat', [15])
+    playTracks([hat])
+    advance(STEP * 4)
+    filling = true
+    advance(STEP * 4)
+    filling = false
+    advance(STEP * 6)
+
+    // Scheduled 0.1 s ahead: steps 0 to 4 were already, then 5 to 8 while held
+    const steps = heard(hat.id).map(([step]) => step)
+    expect(steps).toEqual([5, 6, 7, 8])
+  })
+
+  it('is not held back by BARS, and does not count for it', () => {
+    const snare = track('snare', [0], { bars: 4 })
+    playTracks([snare])
+    advance(BAR * 0.75)
+    filling = true
+    advance(BAR)
+    filling = false
+    advance(BAR * 4)
+
+    const starts = onHit.mock.calls.map(([hit]) => Math.round((hit.time - 0.05) / STEP))
+    // Held during the second, resting bar, its step 0 included
+    expect(starts).toContain(20)
+    // The groove's own hit still comes back four bars after it last played
+    expect(starts).toContain(64)
+  })
+
+  it('does not change the steps', () => {
+    const snare = track('snare', [4])
+    const before = structuredClone(snare.steps)
+    filling = true
+    playTracks([snare])
+    advance(BAR)
+
+    expect(snare.steps).toEqual(before)
+  })
+})
+
+describe('SequenceScheduler repeat', () => {
+  /** Holds REPEAT from the moment `from` is the first step that isn't scheduled yet, for `count` steps. */
+  function repeatFrom(from: number, count: number) {
+    // Steps are scheduled 0.1 s ahead, and the first is due at 0.05 s
+    advance((from - 0.5) * STEP - 0.05)
+    repeating = true
+    advance(count * STEP)
+    repeating = false
+  }
+
+  const steps = (id: string) => heard(id).map(([step]) => step)
+
+  it('repeats the two steps before its start, and then goes on where the groove would have been', () => {
+    const kick = track('kick', [4])
+    const snare = track('snare', [5, 12])
+    playTracks([kick, snare])
+    repeatFrom(6, 6)
+    advance(BAR)
+
+    expect(steps(kick.id)).toEqual([4, 6, 8, 10])
+    expect(steps(snare.id)).toEqual([5, 7, 9, 11, 12])
+  })
+
+  it('keeps repeating across the bar line', () => {
+    const kick = track('kick', [15])
+    playTracks([kick])
+    repeatFrom(17, 4)
+    advance(BAR)
+
+    // Step 15 and 0 come back from step 1 of the second bar on
+    const starts = onHit.mock.calls.map(([hit]) => Math.round((hit.time - 0.05) / STEP))
+    expect(starts).toEqual([15, 17, 19, 31])
+  })
+
+  it('swings by the step the groove is really on', () => {
+    // Swinging 8ths, steps 2, 6, 10 and 14 are a whole step late at 75
+    const kick = track('kick', [4], { swing: 75, swingDivision: 8 })
+    playTracks([kick])
+    repeatFrom(6, 4)
+    advance(STEP)
+
+    const times = onHit.mock.calls.map(([hit]) => (hit.time - 0.05) / STEP)
+    expect(times.map((time) => Number(time.toFixed(3)))).toEqual([4, 7, 8])
+  })
+
+  it('leaves tracks that play once in several bars alone', () => {
+    const loop = track('fx', [4, 8], { bars: 2 })
+    playTracks([loop])
+    repeatFrom(6, 6)
+    advance(BAR)
+
+    expect(steps(loop.id)).toEqual([4, 8])
+  })
+
+  it('repeats the fill too when FILL is held', () => {
+    const snare = track('snare', [0])
+    filling = true
+    playTracks([snare])
+    repeatFrom(6, 6)
+    filling = false
+    advance(STEP)
+
+    // The fill has a hit on step 4 and none on step 5
+    expect(steps(snare.id)).toEqual([0, 4, 6, 8, 10])
+  })
+
+  it('starts afresh with every press', () => {
+    const kick = track('kick', [2, 8])
+    playTracks([kick])
+    repeatFrom(4, 2)
+    advance(STEP * 4)
+    repeating = true
+    advance(STEP * 4)
+
+    expect(steps(kick.id)).toEqual([2, 4, 8, 10, 12])
+  })
+})
+
+describe('SequenceScheduler tape', () => {
+  /** The times it tells the engine to bring the sound back at, in steps from the start. */
+  function beatsWith(settings: Partial<Track>) {
+    const bringBack = vi.spyOn(audioEngine, 'bringBackTape').mockReturnValue()
+    playTracks([track('kick', [0], settings)])
+    advance(BAR / 2)
+    return bringBack.mock.calls.map(([time]) => time)
+  }
+
+  it('offers every beat to come back at, while it can still be scheduled', () => {
+    const times = beatsWith({})
+
+    expect(times.map((time) => Number(((time - 0.05) / STEP).toFixed(3)))).toEqual([0, 4, 8])
+  })
+
+  it('comes back in time for a hit with an early offset', () => {
+    const times = beatsWith({ offset: -50 })
+
+    // The first beat is due at 0.1 s, its hit at 0.05 s
+    expect(times[0]).toBeCloseTo(0.05)
+    expect(times[1]).toBeCloseTo(0.05 + 4 * STEP)
   })
 })

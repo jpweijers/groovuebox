@@ -123,3 +123,30 @@ describe('Tracks buttons', () => {
     expect([light('T02'), light('Solo')]).toEqual(['green', null])
   })
 })
+
+describe('Tracks performance buttons', () => {
+  it.each([
+    ['Fill', 'fill'],
+    ['Repeat', 'repeat'],
+    ['Throw', 'throw'],
+    ['Tape', 'tape'],
+  ])('holds %s while pressed and is lit meanwhile', async (label, name) => {
+    const { useGroovebox } = await import('@/composables/useGroovebox.ts')
+    const { default: Tracks } = await import('@/components/Groovebox/Tracks.vue')
+    const { state } = useGroovebox()
+    const wrapper = mount(Tracks)
+    const found = wrapper.findAll('button').find((entry) => entry.text() === label)!
+    const button = found.element as HTMLElement
+    button.setPointerCapture = vi.fn()
+
+    button.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, button: 0 }))
+    await nextTick()
+    expect(state.value.heldButtons).toEqual([name])
+    expect(found.find('.active.backlight-amber').exists()).toBe(true)
+
+    button.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, button: 0 }))
+    await nextTick()
+    expect(state.value.heldButtons).toEqual([])
+    expect(found.find('.active').exists()).toBe(false)
+  })
+})

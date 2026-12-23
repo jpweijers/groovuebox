@@ -5,6 +5,7 @@ import { tempoSpeed, toAllowedTempo } from '@/domain/tempo.ts'
 import { changeTempo } from '@/domain/current-hit.ts'
 import type {
   GrooveBoxState,
+  PerformanceButton,
   PersistedState,
   RuntimeState,
 } from '@/domain/groovebox-state.interface.ts'
@@ -58,6 +59,8 @@ const runtimeState = ref<RuntimeState>({
   currentStep: 0,
   currentHits: {},
   soloedTrackIds: [],
+  heldButtons: [],
+  thrownTrackId: null,
 })
 
 // Saving is synchronous and serializes everything: not on every turn of a knob, but once it has
@@ -88,6 +91,8 @@ const scheduler = new SequenceScheduler({
   getTempo: () => persistedState.value.tempo,
   getPresetTempo: () => presetTempo.value,
   getTracks: () => persistedState.value.tracks,
+  isFilling: () => runtimeState.value.heldButtons.includes('fill'),
+  isRepeating: () => runtimeState.value.heldButtons.includes('repeat'),
   onStep: (step: number) => {
     runtimeState.value.currentStep = step
   },
@@ -134,10 +139,20 @@ watch(
     master: persistedState.value.master,
     tracks: persistedState.value.tracks,
     soloedTrackIds: runtimeState.value.soloedTrackIds,
+    thrownTrackId: runtimeState.value.thrownTrackId,
+    heldButtons: runtimeState.value.heldButtons,
   }),
   (audibleState) => updateEngine(audibleState),
   { deep: true, immediate: true, flush: 'sync' },
 )
+
+// A finger that was on a button may never be reported as lifted once the app is off screen
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden') return
+
+  runtimeState.value.heldButtons = []
+  runtimeState.value.thrownTrackId = null
+})
 
 // In the background iOS keeps the audio running but slows the scheduler's timer down, so it plays
 // one hit per tick: stop when the app goes off screen. iOS also pauses the audio and often only
@@ -170,6 +185,9 @@ export function useGroovebox() {
       currentStep: 0,
       currentHits: {},
       soloedTrackIds: [],
+      // A finger that is on a button stays there
+      heldButtons: runtimeState.value.heldButtons,
+      thrownTrackId: null,
     }
   }
 
@@ -273,6 +291,22 @@ export function useGroovebox() {
     }
   }
 
+  function holdButton(button: PerformanceButton): void {
+    if (runtimeState.value.heldButtons.includes(button)) return
+
+    runtimeState.value.heldButtons.push(button)
+    if (button === 'throw' && runtimeState.value.isPlaying) {
+      runtimeState.value.thrownTrackId = selectedTrack.value.id
+    }
+  }
+
+  function releaseButton(button: PerformanceButton): void {
+    runtimeState.value.heldButtons = runtimeState.value.heldButtons.filter(
+      (held) => held !== button,
+    )
+    if (button === 'throw') runtimeState.value.thrownTrackId = null
+  }
+
   return {
     state,
     presetTempo,
@@ -293,5 +327,7 @@ export function useGroovebox() {
     toggleSolo,
     isTrackSoloed,
     setTrackVelocity,
+    holdButton,
+    releaseButton,
   }
 }

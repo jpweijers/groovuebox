@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChokeGroup } from '@/domain/choke-groups.enum.ts'
 import { createGroovebox } from '@/domain/create.ts'
+import type { PerformanceButton } from '@/domain/groovebox-state.interface.ts'
 import { makeupGainDb, toDb, toLinear } from '@/audio/compression.ts'
 import {
   FakeAudioContext,
@@ -22,7 +23,12 @@ type Engine = (typeof import('@/audio/AudioEngine.ts'))['audioEngine']
 async function openEngine(): Promise<Engine> {
   vi.resetModules()
   const { audioEngine } = await import('@/audio/AudioEngine.ts')
-  audioEngine.update({ ...createGroovebox(), soloedTrackIds: [] })
+  audioEngine.update({
+    ...createGroovebox(),
+    soloedTrackIds: [],
+    thrownTrackId: null,
+    heldButtons: [],
+  })
   return audioEngine
 }
 
@@ -51,7 +57,7 @@ describe('changing a sample', () => {
     const { audioEngine } = await import('@/audio/AudioEngine.ts')
     const { sampleLibrary } = await import('@/audio/SampleLibrary.ts')
     const state = createGroovebox()
-    const audible = () => ({ ...state, soloedTrackIds: [] })
+    const audible = () => ({ ...state, soloedTrackIds: [], thrownTrackId: null, heldButtons: [] })
     audioEngine.update(audible())
     await audioEngine.start()
     const kick = state.tracks[0]!
@@ -109,7 +115,7 @@ describe('changing a sample', () => {
         ? ({ ok: false } as Response)
         : ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) } as Response),
     )
-    audioEngine.update({ ...state, soloedTrackIds: [] })
+    audioEngine.update({ ...state, soloedTrackIds: [], thrownTrackId: null, heldButtons: [] })
 
     await expect(audioEngine.start()).resolves.toBe(true)
     const hit = (trackId: string) =>
@@ -159,7 +165,7 @@ describe('changing a sample', () => {
     vi.mocked(fetch).mockImplementation(async (url) =>
       url === kick.sampleUrl ? ({ ok: false } as Response) : fetched(url),
     )
-    audioEngine.update({ ...state, soloedTrackIds: [] })
+    audioEngine.update({ ...state, soloedTrackIds: [], thrownTrackId: null, heldButtons: [] })
     await audioEngine.start()
     const hit = () =>
       audioEngine.playSample({
@@ -227,6 +233,8 @@ describe('the make-up gain', () => {
     engine.update({
       ...state,
       soloedTrackIds: [],
+      thrownTrackId: null,
+      heldButtons: [],
       compression: { ...state.compression, ...compression },
     })
   }
@@ -385,6 +393,8 @@ describe('the DJ filter', () => {
         ...state,
         master: { ...state.master, djFilter },
         soloedTrackIds: [],
+        thrownTrackId: null,
+        heldButtons: [],
       })
     set(saved)
     await audioEngine.start()
@@ -392,19 +402,18 @@ describe('the DJ filter', () => {
     const context = FakeAudioContext.current
     const { compressor, analysers, allDelays } = context
     const lookahead = allDelays.find((delay) => delay.outputs.includes(analysers[0]!))!
-    /** Where tracks and reverb come together. Without wobble it goes straight into `master`. */
-    const music = musicOf(context)
-    const master = music.outputs[0]!
-    const lowpass = () => master.outputs[0] as FakeFilter
+    /** What the filter takes in. Without wobble and tape stop, two steps behind the music. */
+    const mix = musicOf(context).outputs[0]!.outputs[0]!
+    const lowpass = () => mix.outputs[0] as FakeFilter
     const highpass = () => lowpass().outputs[0] as FakeFilter
     const straight = [compressor, lookahead]
-    return { context, set, master, lowpass, highpass, straight }
+    return { context, set, mix, lowpass, highpass, straight }
   }
 
   it('is not in the path at 0', async () => {
-    const { master, straight } = await openFilter()
+    const { mix, straight } = await openFilter()
 
-    expect(master.outputs).toEqual(straight)
+    expect(mix.outputs).toEqual(straight)
   })
 
   it('takes away the highs to the left, with the lowpass only', async () => {
@@ -452,32 +461,32 @@ describe('the DJ filter', () => {
   })
 
   it('sits in front of the compressor and the before measurement', async () => {
-    const { set, master, lowpass, highpass, straight } = await openFilter()
+    const { set, mix, lowpass, highpass, straight } = await openFilter()
 
     set(-0.5)
 
-    expect(master.outputs).toEqual([lowpass()])
+    expect(mix.outputs).toEqual([lowpass()])
     expect(highpass().outputs).toEqual(straight)
   })
 
   it('is wired out only after the glide back to 0 has settled', async () => {
-    const { set, master, lowpass, highpass, straight } = await openFilter()
+    const { set, mix, lowpass, highpass, straight } = await openFilter()
     set(-0.5)
     const [low, high] = [lowpass(), highpass()]
 
     set(0)
     expect(low.frequency.value).toBe(20_000)
     vi.advanceTimersByTime(SETTLE_MS - 1)
-    expect(master.outputs).toEqual([low])
+    expect(mix.outputs).toEqual([low])
 
     vi.advanceTimersByTime(1)
-    expect(master.outputs).toEqual(straight)
+    expect(mix.outputs).toEqual(straight)
     expect(low.outputs).toEqual([])
     expect(high.outputs).toEqual([])
   })
 
   it('stays in when the knob is turned again before that', async () => {
-    const { set, master, lowpass } = await openFilter()
+    const { set, mix, lowpass } = await openFilter()
     set(-0.5)
     const low = lowpass()
 
@@ -486,13 +495,13 @@ describe('the DJ filter', () => {
     set(0.5)
     vi.advanceTimersByTime(SETTLE_MS * 10)
 
-    expect(master.outputs).toEqual([low])
+    expect(mix.outputs).toEqual([low])
   })
 
   it('leaves the wiring alone while it stays in the path', async () => {
-    const { set, master, lowpass, highpass } = await openFilter()
+    const { set, mix, lowpass, highpass } = await openFilter()
     set(-0.5)
-    const nodes = [master, lowpass(), highpass()]
+    const nodes = [mix, lowpass(), highpass()]
     const disconnects = nodes.map((node) => vi.spyOn(node, 'disconnect'))
     const connects = nodes.map((node) => vi.spyOn(node, 'connect'))
 
@@ -535,7 +544,7 @@ describe('the crackle', () => {
     const state = createGroovebox()
     const update = (master: Partial<typeof state.master>, soloedTrackIds: string[] = []) => {
       Object.assign(state.master, master)
-      audioEngine.update({ ...state, soloedTrackIds })
+      audioEngine.update({ ...state, soloedTrackIds, thrownTrackId: null, heldButtons: [] })
     }
     update({ crackle })
 
@@ -675,6 +684,8 @@ describe('the wobble', () => {
         ...state,
         master: { ...state.master, crackle: 0.5, wobble },
         soloedTrackIds: [],
+        thrownTrackId: null,
+        heldButtons: [],
       })
     set(saved)
     await audioEngine.start()
@@ -683,8 +694,10 @@ describe('the wobble', () => {
     const { gains, oscillators } = context
     /** Where tracks and reverb come together. */
     const music = musicOf(context)
+    /** What goes into the compressor when the DJ filter is at neutral. */
+    const mix = gains.find((gain) => gain.outputs.includes(context.compressor))!
     /** Where the crackle joins them. */
-    const master = gains.find((gain) => gain.outputs.includes(context.compressor))!
+    const master = gains.find((gain) => gain.outputs.includes(mix))!
     const delay = () => music.outputs[0] as FakeDelay
     /** The oscillators that move the delay, with their depth in seconds. */
     const drifts = () =>
@@ -815,7 +828,8 @@ describe('the pump', () => {
     const { audioEngine } = await import('@/audio/AudioEngine.ts')
     const state = createGroovebox()
     let soloedTrackIds: string[] = []
-    const update = () => audioEngine.update({ ...state, soloedTrackIds })
+    const update = () =>
+      audioEngine.update({ ...state, soloedTrackIds, thrownTrackId: null, heldButtons: [] })
     const set = (amount: number) => {
       state.master.pump = amount
       update()
@@ -972,13 +986,450 @@ describe('the pump', () => {
   })
 })
 
+describe('throwing a track into the echo', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  async function openThrow() {
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const state = { ...createGroovebox(), soloedTrackIds: [], heldButtons: [], tempo: 120 }
+    let thrownTrackId: string | null = null
+    const update = () => audioEngine.update({ ...state, thrownTrackId })
+    update()
+    await audioEngine.start()
+
+    const context = FakeAudioContext.current
+    const trackDelays = context.delays.length
+    const [kick, snare] = state.tracks
+    const throwTrack = (track: { id: string } | null) => {
+      thrownTrackId = track?.id ?? null
+      update()
+    }
+    const play = (track: { id: string }) => {
+      audioEngine.playSample({
+        trackId: track.id,
+        chokeGroup: null,
+        time: context.currentTime,
+        velocity: 1,
+        pitch: 0,
+        tempo: state.tempo,
+        presetTempo: null,
+        attack: 2,
+        hold: 0,
+        decay: 2_000,
+      })
+      // The hit's own envelope starts at 0: what matters here is where its channel leads
+      return context.sources[context.sources.length - 1]!.outputs[0]!.outputs[0]!
+    }
+    return {
+      engine: audioEngine,
+      context,
+      state,
+      kick: kick!,
+      snare: snare!,
+      update,
+      throwTrack,
+      play,
+      /** The shared echoes made so far. */
+      echoes: () => context.delays.slice(trackDelays),
+      settle: () => vi.advanceTimersByTime(GLIDE_SETTLE_SECONDS * 1000),
+    }
+  }
+
+  /** Until the echo has died away, counted from the moment the button is let go. */
+  const tailMs = (echo: FakeDelay) =>
+    (delayTailSeconds(echo.feedback.gain.value, echo.delayTime.value) + DELAY_SKIP_MARGIN_SECONDS) *
+    1000
+
+  /** Whether sound gets from `from` to `target` without passing a closed gain. */
+  function sends(from: FakeNode, target: FakeNode): boolean {
+    if (from === target) return true
+    if (from instanceof FakeGain && from.gain.value === 0) return false
+    return from.outputs.some((output) => sends(output, target))
+  }
+
+  it('makes the echo only at the first throw', async () => {
+    const { snare, throwTrack, echoes } = await openThrow()
+    expect(echoes()).toEqual([])
+
+    throwTrack(snare)
+    expect(echoes()).toHaveLength(1)
+  })
+
+  it('sends only the thrown track, which also keeps sounding itself', async () => {
+    const { context, kick, snare, throwTrack, play, echoes } = await openThrow()
+    throwTrack(snare)
+    const [echo] = echoes()
+
+    expect(sends(play(snare), echo!)).toBe(true)
+    expect(sends(play(kick), echo!)).toBe(false)
+    throwTrack(null)
+    expect(isHeard(play(snare))).toBe(true)
+    // Into the pump, like the other tracks
+    expect(echo!.outputs).toContain(context.convolvers[0]!.outputs[0])
+  })
+
+  it('sends nothing of a muted track', async () => {
+    const { snare, throwTrack, play, echoes } = await openThrow()
+    snare.muted = true
+    throwTrack(snare)
+
+    expect(sends(play(snare), echoes()[0]!)).toBe(false)
+  })
+
+  it('echoes every dotted eighth, and follows the tempo', async () => {
+    const { state, snare, update, throwTrack, echoes } = await openThrow()
+    throwTrack(snare)
+    const [echo] = echoes()
+    expect(echo!.delayTime.value).toBeCloseTo(0.375)
+    // Set, not glided to: a gliding delay bends the pitch
+    expect(echo!.delayTime.events).toEqual([])
+
+    state.tempo = 40
+    update()
+    expect(echo!.delayTime.value).toBeCloseTo(1.125)
+    expect(echo!.maxDelayTime).toBeGreaterThanOrEqual(1.125)
+  })
+
+  it('closes the send with a glide, and removes it after that', async () => {
+    const { snare, throwTrack, play, echoes, settle } = await openThrow()
+    throwTrack(snare)
+    const [echo] = echoes()
+    const hit = play(snare)
+
+    throwTrack(null)
+    expect(sends(hit, echo!)).toBe(false)
+    expect(reaches(hit, echo!)).toBe(true)
+
+    settle()
+    expect(reaches(hit, echo!)).toBe(false)
+  })
+
+  it('does not cut off a throw when another track is thrown right after it', async () => {
+    const { kick, snare, throwTrack, play, echoes, settle } = await openThrow()
+    throwTrack(snare)
+    const [echo] = echoes()
+    const hit = play(snare)
+
+    throwTrack(kick)
+    // The first send is still gliding shut, into the same echo
+    expect(echoes()).toEqual([echo])
+    expect(reaches(hit, echo!)).toBe(true)
+    settle()
+    expect(sends(play(kick), echo!)).toBe(true)
+  })
+
+  it('is wired out only when its echoes have died away', async () => {
+    const { context, snare, throwTrack, echoes } = await openThrow()
+    throwTrack(snare)
+    const [echo] = echoes()
+    throwTrack(null)
+    const ms = tailMs(echo!)
+
+    vi.advanceTimersByTime(ms - 1)
+    expect(reaches(echo!, context.destination)).toBe(true)
+
+    vi.advanceTimersByTime(1)
+    expect(reaches(echo!, context.destination)).toBe(false)
+    expect(reaches(echo!.feedback, echo!)).toBe(false)
+
+    throwTrack(snare)
+    expect(echoes()).toHaveLength(2)
+  })
+
+  it('stays while a new throw comes before the echoes have died away', async () => {
+    const { context, snare, throwTrack, echoes } = await openThrow()
+    throwTrack(snare)
+    const [echo] = echoes()
+    throwTrack(null)
+    vi.advanceTimersByTime(tailMs(echo!) / 2)
+
+    throwTrack(snare)
+    vi.advanceTimersByTime(tailMs(echo!) * 2)
+    expect(echoes()).toEqual([echo])
+    expect(reaches(echo!, context.destination)).toBe(true)
+  })
+
+  it('waits longer when the tempo drops while the echoes ring', async () => {
+    const { context, state, snare, update, throwTrack, echoes } = await openThrow()
+    throwTrack(snare)
+    const [echo] = echoes()
+    throwTrack(null)
+    const before = tailMs(echo!)
+
+    state.tempo = 60
+    update()
+    vi.advanceTimersByTime(before)
+    expect(reaches(echo!, context.destination)).toBe(true)
+    vi.advanceTimersByTime(tailMs(echo!) - before)
+    expect(reaches(echo!, context.destination)).toBe(false)
+  })
+
+  it('rings out after Stop', async () => {
+    const { engine, context, snare, throwTrack, echoes } = await openThrow()
+    throwTrack(snare)
+    engine.stop()
+
+    expect(isHeard(echoes()[0]!)).toBe(true)
+    expect(reaches(echoes()[0]!, context.destination)).toBe(true)
+  })
+
+  it('ends when the thrown track is removed', async () => {
+    const { context, state, snare, update, throwTrack, echoes } = await openThrow()
+    throwTrack(snare)
+    const [echo] = echoes()
+
+    state.tracks = state.tracks.filter((track) => track !== snare)
+    update()
+    vi.advanceTimersByTime(tailMs(echo!))
+
+    expect(reaches(echo!, context.destination)).toBe(false)
+  })
+})
+
+describe('the tape stop', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  /** Starts the engine at 120 BPM, where slowing down takes a second, with the clock at 10 s. */
+  async function openTape(tempo = 120) {
+    vi.resetModules()
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const state = {
+      ...createGroovebox(),
+      tempo,
+      soloedTrackIds: [],
+      thrownTrackId: null,
+      heldButtons: [] as PerformanceButton[],
+    }
+    state.master.crackle = 0.5
+    const hold = (held: boolean) => {
+      state.heldButtons = held ? ['tape'] : []
+      audioEngine.update({ ...state })
+    }
+    hold(false)
+    await audioEngine.start()
+
+    const context = FakeAudioContext.current
+    context.currentTime = 10
+    const mix = context.gains.find((gain) => gain.outputs.includes(context.compressor))!
+    /** Where the crackle joins the music. */
+    const master = context.convolvers[0]!.outputs[0]!.outputs[0]!.outputs[0]!
+    const pass = (seconds: number) => {
+      context.currentTime += seconds
+      vi.advanceTimersByTime(seconds * 1000)
+    }
+    /** The path of the slowing tape, and the undelayed path that the sound comes back through. */
+    const nodes = () => {
+      const delay = master.outputs.find((node) => node.kind === 'delay') as FakeDelay
+      const back = master.outputs.find((node) => node.kind === 'gain') as FakeGain
+      return { delay, back, tape: delay.outputs[0] as FakeGain }
+    }
+    return { engine: audioEngine, context, mix, master, hold, pass, nodes }
+  }
+
+  it('is not in the path when not in use', async () => {
+    const { mix, master } = await openTape()
+
+    expect(master.outputs).toEqual([mix])
+  })
+
+  it('slows everything down, the crackle and the reverb included', async () => {
+    const { context, mix, hold, nodes } = await openTape()
+    hold(true)
+    const { delay, tape } = nodes()
+
+    const crackle = context.sources.find(({ loop }) => loop)!
+    expect(reaches(crackle, delay)).toBe(true)
+    expect(reaches(context.convolvers[0]!, delay)).toBe(true)
+    expect(tape.outputs).toEqual([mix])
+  })
+
+  it('goes from normal speed to a standstill in two quarter notes, right away', async () => {
+    const { hold, nodes } = await openTape()
+    hold(true)
+
+    const [event] = nodes().delay.delayTime.events
+    expect(event).toMatchObject({ method: 'setValueCurveAtTime', time: 10, duration: 1 })
+    const curve = event!.curve!
+    curve.forEach((value, i) => {
+      const seconds = i / (curve.length - 1)
+      expect(value).toBeCloseTo(seconds ** 2 / 2)
+    })
+  })
+
+  it('fades out at the end, and only then sets the delay back to 0', async () => {
+    const { hold, nodes } = await openTape()
+    hold(true)
+    const { delay, tape } = nodes()
+
+    const [fade] = tape.gain.events
+    expect(fade!.value).toBe(0)
+    expect(fade!.time).toBeGreaterThan(10.5)
+    expect(fade!.time).toBeLessThan(11)
+    const reset = delay.delayTime.events[1]!
+    expect(reset.value).toBe(0)
+    expect(reset.time).toBeGreaterThan(11)
+  })
+
+  it('has room for the delay at the slowest tempo', async () => {
+    const { hold, nodes } = await openTape(40)
+    hold(true)
+    const { delay } = nodes()
+
+    const { curve, duration } = delay.delayTime.events[0]!
+    expect(duration).toBe(3)
+    expect(Math.max(...curve!)).toBeCloseTo(1.5)
+    expect(Math.max(...curve!)).toBeLessThanOrEqual(delay.maxDelayTime)
+  })
+
+  it('stays silent on a beat while held', async () => {
+    const { engine, hold, pass, nodes } = await openTape()
+    hold(true)
+    pass(2)
+
+    engine.bringBackTape(12.1)
+
+    expect(nodes().back.gain.value).toBe(0)
+  })
+
+  it('comes back at the beat after letting go, and is wired out after that', async () => {
+    const { engine, mix, master, hold, pass, nodes } = await openTape()
+    hold(true)
+    pass(2)
+    hold(false)
+    const { back } = nodes()
+    expect(back.gain.value).toBe(0)
+
+    engine.bringBackTape(12.1)
+    expect(back.outputs).toEqual([mix])
+    expect(back.gain.value).toBe(1)
+    // Open by the time itself
+    expect(back.gain.events[0]!.time).toBeLessThan(12.1)
+    expect(back.gain.events[0]!.time).toBeGreaterThan(12.05)
+
+    pass(0.1)
+    expect(master.outputs).not.toEqual([mix])
+    pass(0.1)
+    expect(master.outputs).toEqual([mix])
+  })
+
+  it('ignores later beats once the sound is on its way back', async () => {
+    const { engine, hold, pass, nodes } = await openTape()
+    hold(true)
+    pass(2)
+    hold(false)
+    const { back } = nodes()
+
+    engine.bringBackTape(12.1)
+    engine.bringBackTape(12.6)
+
+    expect(back.gain.events).toHaveLength(1)
+  })
+
+  it('does nothing on a beat when it was not used', async () => {
+    const { engine, mix, master } = await openTape()
+
+    engine.bringBackTape(10.1)
+
+    expect(master.outputs).toEqual([mix])
+  })
+
+  it('fades out at once when let go before the standstill', async () => {
+    const { hold, pass, nodes } = await openTape()
+    hold(true)
+    pass(0.3)
+    hold(false)
+
+    const { tape, back } = nodes()
+    expect(tape.gain.events).toEqual([{ method: 'setTargetAtTime', value: 0, time: 10.3 }])
+    expect(back.gain.value).toBe(0)
+  })
+
+  it('stays silent when pressed again before the sound is back, until the next beat after that', async () => {
+    const { engine, hold, pass, nodes } = await openTape()
+    hold(true)
+    pass(2)
+    hold(false)
+    const { delay, back } = nodes()
+    engine.bringBackTape(12.1)
+
+    pass(0.02)
+    hold(true)
+    expect(back.gain.events).toEqual([])
+    pass(1)
+    // The same silence, not a new slow down
+    expect(nodes().delay).toBe(delay)
+
+    hold(false)
+    engine.bringBackTape(13.1)
+    expect(back.gain.events).toHaveLength(1)
+  })
+
+  it('slows down anew when pressed just after the sound is back', async () => {
+    const { engine, context, hold, pass, nodes } = await openTape()
+    hold(true)
+    pass(2)
+    hold(false)
+    const first = nodes().delay
+    engine.bringBackTape(12.1)
+
+    pass(0.12)
+    hold(true)
+    pass(0.2)
+
+    const { delay } = nodes()
+    expect(delay).not.toBe(first)
+    expect(first.outputs).toEqual([])
+    expect(delay.delayTime.events[0]!.time).toBeCloseTo(12.12)
+    expect(reaches(delay, context.compressor)).toBe(true)
+  })
+
+  it('keeps silent after Stop, also when the sound was about to come back', async () => {
+    const { engine, hold, pass, nodes } = await openTape()
+    hold(true)
+    pass(2)
+    hold(false)
+    engine.bringBackTape(12.1)
+
+    engine.stop()
+    pass(1)
+
+    expect(nodes().back.gain.events).toEqual([])
+  })
+
+  it('starts with sound on Play, and needs a new press', async () => {
+    const { engine, mix, master, hold, pass } = await openTape()
+    hold(true)
+    pass(2)
+    engine.stop()
+
+    await engine.start()
+    expect(master.outputs).toEqual([mix])
+
+    hold(false)
+    hold(true)
+    expect(master.outputs).not.toEqual([mix])
+  })
+
+  it('does nothing when pressed while stopped', async () => {
+    const { engine, mix, master, hold } = await openTape()
+    engine.stop()
+
+    hold(true)
+
+    expect(master.outputs).toEqual([mix])
+  })
+})
+
 describe('releasing a decaying hit', () => {
   /** Starts the engine with the starting groove, and gives a way to play a track's hit directly. */
   async function openPlaying() {
     vi.resetModules()
     const { audioEngine } = await import('@/audio/AudioEngine.ts')
     const state = createGroovebox()
-    audioEngine.update({ ...state, soloedTrackIds: [] })
+    audioEngine.update({ ...state, soloedTrackIds: [], thrownTrackId: null, heldButtons: [] })
     await audioEngine.start()
     const hit = (trackId: string, chokeGroup: ChokeGroup, time: number) =>
       audioEngine.playSample({
@@ -1056,7 +1507,12 @@ describe('starting before there is a groovebox', () => {
     expect(fetch).not.toHaveBeenCalled()
     expect(FakeAudioContext.current.filters).toHaveLength(0)
 
-    audioEngine.update({ ...createGroovebox(), soloedTrackIds: [] })
+    audioEngine.update({
+      ...createGroovebox(),
+      soloedTrackIds: [],
+      thrownTrackId: null,
+      heldButtons: [],
+    })
     await vi.waitFor(() => expect(FakeAudioContext.current.filters.length).toBeGreaterThan(0))
   })
 })
@@ -1128,7 +1584,7 @@ describe('the shared reverb', () => {
     // A send at 0 lets nothing through either, which would hide what mute and solo do
     for (const track of state.tracks) track.reverb = 0.5
     const update = (tracks = state.tracks.slice(0, count), soloedTrackIds: string[] = []) =>
-      audioEngine.update({ ...state, tracks, soloedTrackIds })
+      audioEngine.update({ ...state, tracks, soloedTrackIds, thrownTrackId: null, heldButtons: [] })
     update()
     await audioEngine.start()
 
@@ -1238,7 +1694,14 @@ async function openKick() {
   const { audioEngine } = await import('@/audio/AudioEngine.ts')
   const state = createGroovebox()
   const kick = state.tracks[0]!
-  const update = () => audioEngine.update({ ...state, tracks: [kick], soloedTrackIds: [] })
+  const update = () =>
+    audioEngine.update({
+      ...state,
+      tracks: [kick],
+      soloedTrackIds: [],
+      thrownTrackId: null,
+      heldButtons: [],
+    })
   update()
   await audioEngine.start()
 
@@ -1264,7 +1727,14 @@ async function openKick() {
     })
     return context.sources[context.sources.length - 1]!
   }
-  const remove = () => audioEngine.update({ ...state, tracks: [], soloedTrackIds: [] })
+  const remove = () =>
+    audioEngine.update({
+      ...state,
+      tracks: [],
+      soloedTrackIds: [],
+      thrownTrackId: null,
+      heldButtons: [],
+    })
   return { context, master, change, drive, hit, remove, engine: audioEngine, kickId: kick.id }
 }
 

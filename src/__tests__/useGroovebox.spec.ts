@@ -1183,3 +1183,137 @@ describe('varispeed', () => {
     })
   })
 })
+
+describe('performance buttons', () => {
+  it('are held until released, and never saved', async () => {
+    groovebox = await openWith(savedGroovebox())
+
+    groovebox.holdButton('fill')
+    groovebox.holdButton('fill')
+    expect(groovebox.state.value.heldButtons).toEqual(['fill'])
+    await nextTick()
+    vi.advanceTimersByTime(500)
+    expect(localStorage.getItem('groovebox')).not.toContain('heldButtons')
+
+    groovebox.releaseButton('fill')
+    expect(groovebox.state.value.heldButtons).toEqual([])
+  })
+
+  it('stay held through Clear All, another preset and Stop', async () => {
+    groovebox = await openWith(savedGroovebox())
+    groovebox.holdButton('fill')
+
+    groovebox.resetAllTracks()
+    groovebox.nextPreset()
+    groovebox.stop()
+
+    expect(groovebox.state.value.heldButtons).toEqual(['fill'])
+  })
+
+  it('are all released when the page is hidden', async () => {
+    groovebox = await openWith(savedGroovebox())
+    groovebox.holdButton('fill')
+
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+
+    expect(groovebox.state.value.heldButtons).toEqual([])
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    // The snare's only step is the first. FILL adds hits to it
+    { button: 'fill', activeStep: 0 },
+    // Held from Play on, REPEAT repeats the last two steps of the bar
+    { button: 'repeat', activeStep: 14 },
+  ] as const)('plays more of the snare while $button is held', async ({ button, activeStep }) => {
+    groovebox = await openWith(
+      savedGroovebox((saved) => {
+        saved.tracks[1]!.steps[activeStep]!.active = true
+      }),
+    )
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    const playSample = vi.spyOn(audioEngine, 'playSample')
+    const snare = groovebox.state.value.tracks[1]!.id
+
+    groovebox.holdButton(button)
+    await groovebox.play()
+    const audio = FakeAudioContext.current
+    // Half a bar at the starting tempo
+    for (let time = 0; time < 120 / groovebox.state.value.tempo; time += 0.025) {
+      audio.currentTime += 0.025
+      vi.advanceTimersByTime(25)
+    }
+
+    expect(playSample.mock.calls.filter(([hit]) => hit.trackId === snare).length).toBeGreaterThan(1)
+  })
+
+  describe('THROW', () => {
+    it('throws the track that was selected at the press, also after selecting another', async () => {
+      groovebox = await openWith(savedGroovebox())
+      const { audioEngine } = await import('@/audio/AudioEngine.ts')
+      await groovebox.play()
+      const update = vi.spyOn(audioEngine, 'update')
+      const thrown = () => update.mock.lastCall![0].thrownTrackId
+      const snare = groovebox.state.value.tracks[1]!.id
+
+      groovebox.selectTrack(1)
+      groovebox.holdButton('throw')
+      vi.advanceTimersToNextFrame()
+      expect(thrown()).toBe(snare)
+
+      groovebox.selectTrack(2)
+      vi.advanceTimersToNextFrame()
+      expect(groovebox.state.value.thrownTrackId).toBe(snare)
+
+      groovebox.releaseButton('throw')
+      vi.advanceTimersToNextFrame()
+      expect(thrown()).toBeNull()
+    })
+
+    it('does nothing while stopped', async () => {
+      groovebox = await openWith(savedGroovebox())
+
+      groovebox.holdButton('throw')
+
+      expect(groovebox.state.value.heldButtons).toEqual(['throw'])
+      expect(groovebox.state.value.thrownTrackId).toBeNull()
+    })
+
+    it('keeps the throw when another button is let go', async () => {
+      groovebox = await openWith(savedGroovebox())
+      await groovebox.play()
+      groovebox.holdButton('throw')
+      groovebox.holdButton('fill')
+
+      groovebox.releaseButton('fill')
+
+      expect(groovebox.state.value.thrownTrackId).toBe(groovebox.state.value.tracks[0]!.id)
+    })
+
+    it('ends when the page is hidden', async () => {
+      groovebox = await openWith(savedGroovebox())
+      await groovebox.play()
+      groovebox.holdButton('throw')
+
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+
+      expect(groovebox.state.value.thrownTrackId).toBeNull()
+      vi.restoreAllMocks()
+    })
+  })
+
+  it('passes the held buttons on to the engine, for TAPE', async () => {
+    groovebox = await openWith(savedGroovebox())
+    const { audioEngine } = await import('@/audio/AudioEngine.ts')
+    await groovebox.play()
+    vi.advanceTimersToNextFrame()
+    const update = vi.spyOn(audioEngine, 'update')
+
+    groovebox.holdButton('tape')
+    vi.advanceTimersToNextFrame()
+
+    expect(update.mock.lastCall![0].heldButtons).toEqual(['tape'])
+  })
+})

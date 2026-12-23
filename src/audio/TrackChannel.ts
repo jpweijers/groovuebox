@@ -101,6 +101,8 @@ export class TrackChannel {
   /** Pending while the send is at 0 but the echoes are still ringing out. */
   private delaySkipTimer: ReturnType<typeof setTimeout> | null = null
   private tempo = 0
+  /** The sends that `openSend` made and that are still connected. */
+  private readonly openSends = new Set<GainNode>()
 
   constructor(
     private readonly context: AudioContext,
@@ -209,6 +211,29 @@ export class TrackChannel {
   }
 
   /**
+   * Also sends the track into `target`, after its mute. Returns what closes the send again. Every
+   * send has its own gain, so one that is still gliding shut doesn't get in the way of the next.
+   */
+  openSend(target: AudioNode): () => void {
+    const send = this.context.createGain()
+    send.gain.value = 0
+    this.mute.connect(send)
+    send.connect(target)
+    this.openSends.add(send)
+    this.glide(send.gain, 1)
+
+    return () => {
+      this.glide(send.gain, 0)
+      setTimeout(() => {
+        // Not when the channel was removed meanwhile: that already disconnected it
+        if (!this.openSends.delete(send)) return
+        this.mute.disconnect(send)
+        send.disconnect()
+      }, GLIDE_SETTLE_SECONDS * 1000)
+    }
+  }
+
+  /**
    * Silences the channel for good, including its echoes and its send into the shared reverb.
    * What it already sent into the reverb rings out.
    */
@@ -232,9 +257,11 @@ export class TrackChannel {
       this.preReverbMix,
       this.reverbSend,
       this.mute,
+      ...this.openSends,
     ]) {
       node.disconnect()
     }
+    this.openSends.clear()
   }
 
   private apply<Name extends TrackParameterName>(name: Name, value: TrackParameters[Name]): void {

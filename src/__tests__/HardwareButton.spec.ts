@@ -170,3 +170,106 @@ describe('HardwareButton hold', () => {
     expect(wrapper.emitted('hold')).toBeUndefined()
   })
 })
+
+describe('HardwareButton momentary', () => {
+  function mountMomentary() {
+    const wrapper = mount(HardwareButton, { props: { momentary: true } })
+    const button = wrapper.element as HTMLElement
+    // jsdom has no pointer capture
+    button.setPointerCapture = vi.fn()
+    const emits = () => [
+      wrapper.emitted('press')?.length ?? 0,
+      wrapper.emitted('release')?.length ?? 0,
+    ]
+    const send = async (type: string, pointerId = 1, mouseButton = 0) => {
+      button.dispatchEvent(new PointerEvent(type, { pointerId, button: mouseButton }))
+      await wrapper.vm.$nextTick()
+    }
+    return { wrapper, button, emits, send }
+  }
+
+  it('emits press at once and release when the finger lifts, once each', async () => {
+    const { wrapper, button, emits, send } = mountMomentary()
+
+    await send('pointerdown')
+    expect(emits()).toEqual([1, 0])
+    expect(button.setPointerCapture).toHaveBeenCalledWith(1)
+    expect(wrapper.classes()).toContain('pressed')
+
+    // A browser also reports the lost capture and the leave after the finger lifts
+    await send('pointerup')
+    await send('lostpointercapture')
+    await send('pointerleave')
+    expect(emits()).toEqual([1, 1])
+    expect(wrapper.classes()).not.toContain('pressed')
+  })
+
+  it('stays on when the finger slides off', async () => {
+    const { wrapper, emits, send } = mountMomentary()
+
+    await send('pointerdown')
+    await send('pointermove')
+    await send('pointerleave')
+
+    expect(emits()).toEqual([1, 0])
+    expect(wrapper.classes()).toContain('pressed')
+  })
+
+  it.each(['pointercancel', 'lostpointercapture'])('is released by %s', async (type) => {
+    const { emits, send } = mountMomentary()
+
+    await send('pointerdown')
+    await send(type)
+
+    expect(emits()).toEqual([1, 1])
+  })
+
+  it('ignores a second finger', async () => {
+    const { wrapper, emits, send } = mountMomentary()
+
+    await send('pointerdown', 1)
+    await send('pointerdown', 2)
+    await send('pointerup', 2)
+
+    expect(emits()).toEqual([1, 0])
+    expect(wrapper.classes()).toContain('pressed')
+  })
+
+  it('ignores the other mouse buttons', async () => {
+    const { emits, send } = mountMomentary()
+
+    await send('pointerdown', 1, 2)
+
+    expect(emits()).toEqual([0, 0])
+  })
+
+  it('is released when it is removed while held', async () => {
+    const onRelease = vi.fn()
+    const wrapper = mount(HardwareButton, { props: { momentary: true }, attrs: { onRelease } })
+    const button = wrapper.element as HTMLElement
+    button.setPointerCapture = vi.fn()
+
+    button.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, button: 0 }))
+    wrapper.unmount()
+
+    expect(onRelease).toHaveBeenCalledTimes(1)
+  })
+
+  it('is released when the page is hidden, and can be pressed again', async () => {
+    const { emits, send } = mountMomentary()
+    await send('pointerdown', 1)
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get')
+    visibility.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(emits()).toEqual([1, 0])
+
+    visibility.mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(emits()).toEqual([1, 1])
+
+    await send('pointerdown', 2)
+    expect(emits()).toEqual([2, 1])
+    visibility.mockRestore()
+  })
+})

@@ -6,6 +6,8 @@
 
 **Master effect**: an effect on the whole mix with one knob, between the channels and the compressor, like the DJ filter, the crackle, the wobble and the pump. At neutral it takes no audio work, except for the pump, which leaves one gain in the path. Its setting is in `master`, saved with the groove and set by presets.
 
+**Performance button**: a button that does something for as long as it is held, and never changes the saved groove. Which ones are held is runtime state. FILL adds a fill to the snare and the closed hat. REPEAT repeats the last two steps, except on tracks that play once in several bars. THROW sends the track that was selected at the press into a shared echo. TAPE slows the whole mix down to silence, and the groove comes back on the next beat.
+
 **Playback**: whether the groovebox is playing, which step it is on, and the hits sounding right now. It moves on its own while playing and is never saved. Solo is not part of playback.
 
 **Preset**: a complete groove built into the code: tempo, steps per track and optional sound parameters, matched to tracks by track type. The first preset in `PRESETS` is the starting groove. Reset goes back to the current preset, which the state keeps by name. Each has its own file in `src/domain/presets/`, and `src/domain/presets.ts` lists them in order.

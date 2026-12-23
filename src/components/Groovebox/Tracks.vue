@@ -5,6 +5,14 @@ import HardwareButton, { type BacklightColor } from '@/components/Hardware/Hardw
 import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
 import TriangleIcon from '@/components/Hardware/TriangleIcon.vue'
 import type { Track } from '@/domain/track.interface.ts'
+import type { PerformanceButton } from '@/domain/groovebox-state.interface.ts'
+
+const PERFORMANCE_BUTTONS: { name: PerformanceButton; label: string }[] = [
+  { name: 'fill', label: 'Fill' },
+  { name: 'repeat', label: 'Repeat' },
+  { name: 'throw', label: 'Throw' },
+  { name: 'tape', label: 'Tape' },
+]
 
 const {
   state,
@@ -15,6 +23,8 @@ const {
   isTrackSoloed,
   nextPreset,
   previousPreset,
+  holdButton,
+  releaseButton,
 } = useGroovebox()
 
 function trackColor(track: Track): BacklightColor {
@@ -64,6 +74,18 @@ function isBacklit(track: Track): boolean {
         >Solo</HardwareButton
       >
     </div>
+    <div class="performance-row">
+      <HardwareButton
+        v-for="{ name, label } in PERFORMANCE_BUTTONS"
+        :key="name"
+        momentary
+        :active="state.heldButtons.includes(name)"
+        color="amber"
+        @press="holdButton(name)"
+        @release="releaseButton(name)"
+        >{{ label }}</HardwareButton
+      >
+    </div>
   </HardwareSection>
 </template>
 
@@ -80,10 +102,16 @@ function isBacklit(track: Track): boolean {
   gap: 12px;
 }
 
-.mode-row {
+.mode-row,
+.performance-row {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 12px;
+}
+
+/* The buttons under it act on the whole mix, not on the selected track */
+.performance-row {
+  margin-top: 10px;
 }
 
 .preset {

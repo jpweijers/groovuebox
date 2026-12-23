@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
 import { onBeforeUnmount, ref } from 'vue'
 
 export type BacklightColor = 'amber' | 'green' | 'red' | 'blue' | 'white'
@@ -11,16 +12,19 @@ const props = withDefaults(
     hold?: boolean
     /** How long `hold` takes. A second by default: long enough that a bump does nothing. */
     holdMs?: number
+    /** Emits `press` at once and `release` when the finger lifts, also after it slid off. */
+    momentary?: boolean
   }>(),
   {
     active: false,
     color: 'green',
     hold: false,
     holdMs: 1000,
+    momentary: false,
   },
 )
 
-const emit = defineEmits<{ hold: [] }>()
+const emit = defineEmits<{ hold: []; press: []; release: [] }>()
 
 // iOS Safari often shows no `:active` on a short tap, so the button keeps its own pressed state
 const pressed = ref(false)
@@ -28,8 +32,12 @@ const holding = ref(false)
 
 let holdTimer: ReturnType<typeof setTimeout> | null = null
 let holdPointerId: number | null = null
+/** The finger on a momentary button. */
+let momentaryPointerId: number | null = null
 
 function press(event: PointerEvent): void {
+  if (props.momentary) return pressMomentary(event)
+
   pressed.value = true
 
   if (!props.hold || event.button !== 0) return
@@ -66,6 +74,8 @@ function move(event: PointerEvent): void {
 
 /** Letting go, sliding off or losing the pointer: the press ends and a hold that wasn't done does nothing. */
 function release(event: PointerEvent): void {
+  if (props.momentary) return releaseMomentary(event)
+
   pressed.value = false
 
   if (event.pointerId === holdPointerId) cancelHold()
@@ -78,7 +88,39 @@ function cancelHold(): void {
   holding.value = false
 }
 
-onBeforeUnmount(cancelHold)
+/** One finger at a time: a second one changes nothing. */
+function pressMomentary(event: PointerEvent): void {
+  if (momentaryPointerId !== null || event.button !== 0) return
+
+  momentaryPointerId = event.pointerId
+  pressed.value = true
+  // Keeps the finger on the button when it slides off
+  ;(event.currentTarget as HTMLButtonElement).setPointerCapture(event.pointerId)
+  emit('press')
+}
+
+/** A `pointerleave` isn't the finger lifting: the captured pointer stays on the button. */
+function releaseMomentary(event: PointerEvent): void {
+  if (event.pointerId === momentaryPointerId && event.type !== 'pointerleave') endMomentary()
+}
+
+function endMomentary(): void {
+  if (momentaryPointerId === null) return
+
+  momentaryPointerId = null
+  pressed.value = false
+  emit('release')
+}
+
+// Off screen, the browser may never report that the finger lifted
+useEventListener(document, 'visibilitychange', () => {
+  if (document.visibilityState === 'hidden') endMomentary()
+})
+
+onBeforeUnmount(() => {
+  cancelHold()
+  endMomentary()
+})
 </script>
 
 <template>

@@ -1,7 +1,14 @@
 import { vi } from 'vitest'
 
 /** Minimal Web Audio stand-in: jsdom has none. Records the last value each parameter was sent to. */
-export type FakeParamEvent = { method: string; value: number; time: number }
+export type FakeParamEvent = {
+  method: string
+  value: number
+  time: number
+  /** Only of a curve. */
+  curve?: number[]
+  duration?: number
+}
 
 export class FakeParam {
   /** What is scheduled, in call order. */
@@ -22,6 +29,10 @@ export class FakeParam {
   }
   exponentialRampToValueAtTime(value: number, time = 0) {
     this.record('exponentialRampToValueAtTime', value, time)
+  }
+  setValueCurveAtTime(curve: Float32Array, time: number, duration: number) {
+    this.record('setValueCurveAtTime', curve[curve.length - 1]!, time)
+    Object.assign(this.events[this.events.length - 1]!, { curve: [...curve], duration })
   }
   /** Like a browser: drops the events from `time` on. `.value` stays as it was. */
   cancelScheduledValues(time: number) {
@@ -44,7 +55,13 @@ export class FakeNode {
     this.outputs.push(target)
     this.everConnected.push(target)
   }
-  disconnect() {
+  /** Like a browser: disconnecting from a node it isn't connected to throws. */
+  disconnect(target?: FakeNode) {
+    if (target) {
+      if (!this.outputs.includes(target)) throw new Error('InvalidAccessError: not connected')
+      this.outputs.splice(this.outputs.indexOf(target), 1)
+      return
+    }
     this.outputs.length = 0
     this.modulates.length = 0
   }

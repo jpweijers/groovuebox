@@ -29,12 +29,18 @@ export interface CurrentHit {
   playedBefore: number
 }
 
+/** A button that does something for as long as it is held. */
+export type PerformanceButton = 'fill' | 'repeat' | 'throw' | 'tape'
+
 export interface RuntimeState {
+  heldButtons: PerformanceButton[]
   isPlaying: boolean
   currentStep: number
   /** By track id. A track plays one hit at a time. */
   currentHits: Record<string, CurrentHit>
   soloedTrackIds: string[]
+  /** The track that THROW sends into the echo: the one selected when it was pressed. */
+  thrownTrackId: string | null
 }
 
 export type GrooveBoxState = PersistedState & RuntimeState

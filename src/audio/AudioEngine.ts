@@ -11,14 +11,16 @@ import { glide, TrackChannel, type Hit, type Voice } from '@/audio/TrackChannel.
 import { CracklePlayer } from '@/audio/CracklePlayer.ts'
 import { DjFilter } from '@/audio/DjFilter.ts'
 import { Pump } from '@/audio/Pump.ts'
+import { TapeStop } from '@/audio/TapeStop.ts'
 import { TapeWobble } from '@/audio/TapeWobble.ts'
+import { ThrowEcho } from '@/audio/ThrowEcho.ts'
 import { sampleLibrary } from '@/audio/SampleLibrary.ts'
 import bitcrusherUrl from '@/audio/Bitcrusher.ts?worker&url'
 
 /** The part of the groovebox that determines what you hear. */
 export type AudibleState = Pick<
   GrooveBoxState,
-  'tempo' | 'compression' | 'master' | 'tracks' | 'soloedTrackIds'
+  'tempo' | 'compression' | 'master' | 'tracks' | 'soloedTrackIds' | 'thrownTrackId' | 'heldButtons'
 >
 
 /** A hit for one track, with the choke group it belongs to. */
@@ -46,11 +48,15 @@ interface Output {
   music: GainNode
   /** In front of `music`, for all but the kick. */
   pump: Pump
+  /** The echo of THROW, which plays into `pump`. */
+  throwEcho: ThrowEcho
   /** Between `music` and `master`. */
   wobble: TapeWobble
   /** Where the crackle joins the music. */
   master: GainNode
-  /** Between `master` and the compressor. */
+  /** Between `master` and the DJ filter, so that it slows down the crackle too. */
+  tapeStop: TapeStop
+  /** Between the tape stop and the compressor. */
   djFilter: DjFilter
   /** Plays into `master`, so that the DJ filter also filters the crackle. */
   crackle: CracklePlayer
@@ -97,9 +103,12 @@ class AudioEngine {
     this.updateCompressor(this.output, state.compression)
     this.output.wobble.set(state.master.wobble)
     this.output.pump.set(state.master.pump)
+    this.output.tapeStop.set(state.heldButtons.includes('tape'), state.tempo)
     this.output.djFilter.set(state.master.djFilter)
     this.output.crackle.setLevel(state.master.crackle)
     this.updateChannels(this.output, state)
+    // After the channels, so that a new or removed one counts
+    this.output.throwEcho.set(this.channels.get(state.thrownTrackId ?? '') ?? null, state.tempo)
   }
 
   /** Whether sound can come out. False before the first `start`, and when the browser paused the context. */
@@ -110,7 +119,7 @@ class AudioEngine {
   /** Gets ready to play. Returns false if `stop` was called before it was ready. */
   async start(): Promise<boolean> {
     const attempt = ++this.startAttempt
-    const { context, crackle } = this.getOutput()
+    const { context, crackle, tapeStop } = this.getOutput()
 
     // WebKit sets 'interrupted' (not 'suspended') when the app comes back from the background
     if (context.state !== 'running') await context.resume()
@@ -122,6 +131,7 @@ class AudioEngine {
     if (attempt !== this.startAttempt) return false
 
     if (this.state) this.update(this.state)
+    tapeStop.start()
     crackle.start()
     return true
   }
@@ -134,6 +144,7 @@ class AudioEngine {
     this.startAttempt++
     this.output?.crackle.stop()
     this.output?.pump.stop()
+    this.output?.tapeStop.stop()
 
     for (const channel of this.channels.values()) {
       channel.voice?.release(this.currentTime)
@@ -165,6 +176,11 @@ class AudioEngine {
     for (const channel of this.channels.values()) {
       channel.voice?.changeTempo(tempo, time)
     }
+  }
+
+  /** Lets a stopped tape that was let go be back at `time`. Call it for every beat. */
+  bringBackTape(time: number): void {
+    this.output?.tapeStop.bringBack(time)
   }
 
   /**
@@ -206,8 +222,9 @@ class AudioEngine {
       const afterAnalyser = createAnalyser(context)
       lookahead.connect(beforeAnalyser)
       makeup.connect(afterAnalyser)
-      // Connects `master` to the compressor and its measurement
-      const djFilter = new DjFilter(context, master, [compressor, lookahead])
+      // Connects `mix` to the compressor and its measurement
+      const mix = context.createGain()
+      const djFilter = new DjFilter(context, mix, [compressor, lookahead])
 
       // One convolver for all tracks: one per track is too much work for slower phones
       const pump = new Pump(context, music)
@@ -219,9 +236,12 @@ class AudioEngine {
         context,
         music,
         pump,
+        throwEcho: new ThrowEcho(context, pump.input),
         // Connects `music` to `master`
         wobble: new TapeWobble(context, music, master),
         master,
+        // Connects `master` to `mix`
+        tapeStop: new TapeStop(context, master, mix),
         djFilter,
         crackle: new CracklePlayer(context, master),
         compressor,

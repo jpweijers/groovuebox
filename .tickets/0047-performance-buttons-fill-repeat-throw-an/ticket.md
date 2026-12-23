@@ -1,7 +1,7 @@
 ---
 id: 47
 title: "Performance buttons: FILL, REPEAT, THROW and TAPE"
-status: spec'd
+status: done
 created: 2026-12-23
 updated: 2026-12-23
 ---
@@ -34,3 +34,42 @@ To decide in the spec:
 - What the step lights and the display show during REPEAT and TAPE.
 
 Out of scope: latching a button, recording what you play with them, and saving their state with the groove.
+
+**Result of step 2 (2026-12-23):** the user tried FILL on a tablet, all fine:
+
+- FILL is easy to hold while turning a knob.
+- It sounds right in Boom Bap, House, Drill and Christmas.
+- The panel fits on the screen. A desktop screenshot at 1280 × 800 also shows that it fits, with the device no taller than before.
+
+The pattern stays as it was built: snare `----o---o-o-ooxx`, closed hat `oooooooooooooooo`.
+
+**Result of step 3 (2026-12-23):** the user was asked to try REPEAT on a tablet and to check the points below, and answered "all fine":
+
+- It catches the right bit, and the groove drops back in on the beat.
+- An eighth feels right, in a slow preset like Boom Bap and a fast one like Drum & Bass.
+- Repeating two empty steps, where you only hear what is still ringing, is acceptable.
+- Long loops that keep playing under the repeat sound good.
+- FILL and REPEAT held together sound like a build-up.
+- A tap shorter than one step can do nothing. That is acceptable.
+
+**Result of step 4 (2026-12-23):** the user tried THROW on a tablet, all fine: the echoes, their loudness and the absence of clicks. It stays on the selected track, and doesn't become an echo on more tracks: "it's good like this".
+
+**Result of step 5 (2026-12-23):** the user was asked to try TAPE on a tablet and to check the points below, and answered "all good":
+
+- Two beats feels right for the slowdown, in a slow preset like Boom Bap and a fast one like Drum & Bass.
+- The groove drops back in on the next beat with the full kick, also in House, whose kick is early.
+- A short tap goes silent straight away and comes back on the beat. Pressing again before that keeps it silent.
+- After Stop while holding TAPE, Play starts with sound, and TAPE needs a new press.
+- All four buttons fit in two rows under Mute and Solo.
+- No dropouts with TAPE on top of a full groove.
+
+Also rendered offline in Chrome with a 440 Hz tone, at 120 and 40 BPM: the pitch falls evenly to silence in two quarter notes, and there is no jump in the sound at the press, at letting go early, at the standstill or at the return.
+
+**Result of step 7 (2026-12-23):** the user was asked to check the points below on headphones and on an Android device with 8 tracks playing, and answered "all fine":
+
+- No clicks when pressing or letting go of any of the four buttons, also on bass and long loops.
+- The echo of THROW and the slowdown of TAPE sound right.
+- No dropouts with each button, and none with all four held at once.
+- No button gets stuck after switching to another app and back.
+
+Nothing was tuned: the values stay as they were built. The result is recorded here and not in the commit message, because the tracker writes that message itself.
