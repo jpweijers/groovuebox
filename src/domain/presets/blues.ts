@@ -12,42 +12,42 @@ export const blues: Preset = {
     kick: {
       steps: 'x-------x-------',
       sound: TRIPLET_SWING,
-      sample: 'CO_TC_kick_gate.flac',
+      sample: 'BL_KCK_Gate.flac',
     },
     snare: {
       steps: '----x-------x---',
       sound: TRIPLET_SWING,
-      sample: 'PMSP_Snare_Blues.flac',
+      sample: 'BL_SNR_Delta.flac',
     },
     closedHat: {
       steps: 'x-o-x-o-x-o-x-o-',
       sound: TRIPLET_SWING,
-      sample: 'CO_TC_hat_bright_roomy.flac',
+      sample: 'BL_HAT_Roomy.flac',
     },
     openHat: {
       steps: '--------------x-',
       sound: TRIPLET_SWING,
-      sample: 'RT_Jesus_on_the_Mainline_HH_Open.flac',
+      sample: 'BL_OHH_Mainline.flac',
     },
     perc: {
       steps: '----------------',
       sound: TRIPLET_SWING,
-      sample: 'CO_PSY_shaker_weekend_rattle.flac',
+      sample: 'BL_SHK_Rattle.flac',
     },
     bass: {
       steps: 'x-----o-x-------',
       sound: TRIPLET_SWING,
-      sample: 'CO_TC_bass_electric_E1.flac',
+      sample: 'BL_BAS_Low_E.flac',
     },
     chord: {
       steps: '----o-------o---',
       sound: TRIPLET_SWING,
-      sample: 'CO_PSY_CP70_desert_echoes_chord_Emaj.flac',
+      sample: 'BL_KEY_Desert_E.flac',
     },
     fx: {
       steps: 'x---------------',
       sound: TRIPLET_SWING,
-      sample: 'SLS_SS_guitar_electric_wah_lead_solo_blues_riff_Emaj.flac',
+      sample: 'BL_GTR_Wah_E.flac',
     },
   },
 }

@@ -10,37 +10,37 @@ export const drumAndBass: Preset = {
   folder: 'drum-and-bass',
   tempo: 174,
   tracks: {
-    kick: { steps: 'x---------x-----', sample: 'TSP_AMOSS_kick_pong.flac' },
-    snare: { steps: '----x-o-----x--o', sample: 'TSP_AMOSS_snare_dust.flac' },
+    kick: { steps: 'x---------x-----', sample: 'DB_KCK_Pong.flac' },
+    snare: { steps: '----x-o-----x--o', sample: 'DB_SNR_Dust.flac' },
     closedHat: {
       steps: 'x-o-x-o-x-o-x---',
       sound: { volume: 0.5 },
-      sample: 'TSP_AMOSS_hat_closed_creep.flac',
+      sample: 'DB_HAT_Creep.flac',
     },
     openHat: {
       steps: '--------------x-',
       sound: { volume: 0.5 },
-      sample: 'TSP_AMOSS_hat_open_snapper.flac',
+      sample: 'DB_OHH_Snap.flac',
     },
     perc: {
       steps: '------o---o-----',
       sound: { volume: 0.4 },
-      sample: 'TSP_AMOSS_ride_pry.flac',
+      sample: 'DB_RDE_Pry.flac',
     },
     bass: {
       steps: 'x---------x-----',
       sound: { filter: 3_000, distortion: 0.1 },
-      sample: 'TSP_AMOSS_808_spine_F.flac',
+      sample: 'DB_808_Spine_F.flac',
     },
     chord: {
       steps: 'x---------------',
       sound: { volume: 0.6, reverb: 0.35 },
-      sample: 'TSP_AMOSS_bass_synth_whomp_D.flac',
+      sample: 'DB_SYN_Whomp_D.flac',
     },
     fx: {
       steps: '----------------',
       sound: { pitch: -1, delay: 0.25, delayDivision: '1/4' },
-      sample: 'JNG_174_FX_Ambience_Liquid.flac',
+      sample: 'DB_ATM_Liquid.flac',
     },
   },
 }

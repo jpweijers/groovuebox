@@ -16,22 +16,22 @@ export const tripHop: Preset = {
     kick: {
       steps: 'x------x-xx-----',
       sound: TRIP_HOP_SOUND,
-      sample: 'thdt_kick_dark.flac',
+      sample: 'TH_KCK_Dark.flac',
     },
     snare: {
       steps: '----x-------x--o',
       sound: { ...TRIP_HOP_SOUND, offset: 12, reverb: 0.2 },
-      sample: 'thdt_snare_live_classic.flac',
+      sample: 'TH_SNR_Classic.flac',
     },
     closedHat: {
       steps: 'x-x-o-xox-x-o---',
       sound: { ...TRIP_HOP_SOUND, volume: 0.4 },
-      sample: 'shs_eerie_tape_hat_closed_Hold.flac',
+      sample: 'TH_HAT_Hold.flac',
     },
     openHat: {
       steps: '--------------x-',
       sound: { ...TRIP_HOP_SOUND, volume: 0.3 },
-      sample: 'shs_eerie_tape_hat_open_Sam.flac',
+      sample: 'TH_OHH_Sam.flac',
     },
     perc: {
       steps: '-----o--------o-',
@@ -41,24 +41,24 @@ export const tripHop: Preset = {
         delay: 0.25,
         delayDivision: '1/8',
       },
-      sample: 'thdt_rim_live_roomy.flac',
+      sample: 'TH_RIM_Roomy.flac',
     },
     bass: {
       steps: 'x---------x-----',
       // From C sharp down to the loop's C
       sound: { ...TRIP_HOP_SOUND, volume: 0.6, pitch: -1, decay: 1_800 },
-      sample: 'thdt_bass_electric_warm_Cs.flac',
+      sample: 'TH_BAS_Warm_Cs.flac',
     },
     chord: {
       // A reversed swell of three beats: from here it peaks on the first beat of the next bar
       steps: '----x-----------',
       sound: { ...TRIP_HOP_SOUND, volume: 0.6, reverb: 0.2, bars: 4 },
-      sample: 'nw_echoes_vocal_one_shot_fx_reverse_rip_F.flac',
+      sample: 'TH_VOX_Rip_F.flac',
     },
     fx: {
       steps: 'x---------------',
       sound: { ...TRIP_HOP_SOUND, volume: 0.5, pitch: -2, bars: 8 },
-      sample: 'SO_HX_95_synth_masonic_Dmaj.flac',
+      sample: 'TH_LP_Masonic_D.flac',
     },
   },
 }

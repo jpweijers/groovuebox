@@ -40,7 +40,8 @@ There is no `test` script: `pnpm test` proves nothing. Run `pnpm check` before c
 
 - **Every push to `main` deploys to production** (Cloudflare Workers Builds). Other branches get a preview version.
 - **Never change a file in `public/samples/` in place.** `public/_headers` caches samples as immutable for a year, so a changed sample needs a new filename.
-- Samples are FLAC: same sound as WAV, about half the size. Convert a new WAV with `ffmpeg -i in.wav -map 0:a -map_metadata -1 -compression_level 12 out.flac` and don't commit the WAV. `parseGroovebox` points older saves from `.wav` to `.flac`.
+- Samples are 16-bit FLAC, about a quarter of the size of a 24-bit WAV. Convert a new WAV with `ffmpeg -i in.wav -map 0:a -map_metadata -1 -af aresample=osf=s16:dither_method=triangular -sample_fmt s16 -compression_level 12 out.flac` and don't commit the WAV.
+- Name samples `PACK_TYPE_Word_Key.flac`, like `BB_LP_Drift_Bm.flac`: at most 22 characters, or the display cuts them off. A saved groove gets the current samples of its preset (`parseGroovebox`), so renaming one is safe.
 - `pnpm release <patch|minor|major>` bumps the version, commits and tags. Only run it when asked.
 
 ## Architecture

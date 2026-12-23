@@ -1,5 +1,6 @@
 import { createGroovebox } from '@/domain/create.ts'
 import type { PersistedState } from '@/domain/groovebox-state.interface.ts'
+import { PRESETS, presetSampleUrl } from '@/domain/presets.ts'
 import {
   toCompression,
   toTrackParameters,
@@ -25,6 +26,8 @@ export function parseGroovebox(json: string | null): PersistedState {
   const saved = parseJson(json)
   if (!isSavedGroovebox(saved)) return createGroovebox()
 
+  const preset = PRESETS.find(({ name }) => name === saved.preset)
+
   return {
     ...saved,
     tempo: toAllowedTempo(saved.tempo),
@@ -32,8 +35,8 @@ export function parseGroovebox(json: string | null): PersistedState {
     tracks: saved.tracks.map((track) => ({
       ...track,
       ...toTrackParameters(track),
-      // Saves from before the samples were converted to FLAC
-      sampleUrl: track.sampleUrl.replace(/\.wav$/, '.flac'),
+      // Samples only come from presets, and the preset's may have changed since the save
+      sampleUrl: preset ? presetSampleUrl(preset, track.type) : track.sampleUrl,
     })),
   }
 }

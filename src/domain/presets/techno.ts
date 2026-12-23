@@ -7,32 +7,32 @@ export const techno: Preset = {
   tracks: {
     kick: {
       steps: 'x---x---x---x---',
-      sample: 'BOS_HDT_Kick_One_Shot_Rumble.flac',
+      sample: 'TK_KCK_Rumble.flac',
     },
-    snare: { steps: '----o-------o---', sample: 'dtdk_drum_kit3_clap.flac' },
+    snare: { steps: '----o-------o---', sample: 'TK_CLP_Kit3.flac' },
     closedHat: {
       steps: 'xoxoxoxoxoxoxoxo',
       sound: { volume: 0.3 },
-      sample: 'BOS_HDT_Hat_Closed_One_Shot_Feelings.flac',
+      sample: 'TK_HAT_Feel.flac',
     },
     openHat: {
       steps: '------x-------x-',
       sound: { volume: 0.4 },
-      sample: 'BOS_HDT_Hat_Open_One_Shot_Taste.flac',
+      sample: 'TK_OHH_Taste.flac',
     },
     perc: {
       steps: '--o--o----o--o--',
-      sample: 'dt2_snare_one_shot_mid_short_rimmie.flac',
+      sample: 'TK_RIM_Short.flac',
     },
     bass: {
       steps: '--x---xx------xx',
       sound: { pitch: -2, distortion: 0.2 },
-      sample: 'tp_md_bass_halfstep_G.flac',
+      sample: 'TK_BAS_Half_G.flac',
     },
-    chord: { steps: '----------------', sample: 'ddt_synth_fan_Fm.flac' },
+    chord: { steps: '----------------', sample: 'TK_SYN_Fan_Fm.flac' },
     fx: {
       steps: 'x---------------',
-      sample: 'BOS_HDT_130_Synth_Pad_Loop_Ground_Fm.flac',
+      sample: 'TK_PAD_Ground_Fm.flac',
     },
   },
 }

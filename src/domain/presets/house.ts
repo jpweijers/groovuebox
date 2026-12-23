@@ -18,27 +18,27 @@ export const house: Preset = {
       steps: 'x---x---x---x---',
       // The thump takes 15 ms to get going, so it starts early to land on the beat
       sound: { ...HOUSE_SOUND, offset: -15, distortion: 0.2 },
-      sample: 'MARS_CASS_kick_cassette_tape_thump.flac',
+      sample: 'HS_KCK_Thump.flac',
     },
     snare: {
       steps: '----x-------x---',
       sound: { ...HOUSE_SOUND, offset: 6, filter: 1_800, reverb: 0.15 },
-      sample: 'MARS_CASS_clap_cassette_tape_bright.flac',
+      sample: 'HS_CLP_Bright.flac',
     },
     closedHat: {
       steps: 'x--ox--ox--ox--o',
       sound: { ...HOUSE_SOUND, volume: 0.5, filter: 9_000 },
-      sample: 'MARS_CASS_closed_hat_cassette_tape_hiss.flac',
+      sample: 'HS_HAT_Hiss.flac',
     },
     openHat: {
       steps: '--x---x---x---x-',
       sound: { ...HOUSE_SOUND, volume: 0.35, filter: 9_000 },
-      sample: 'MARS_CASS_open_hat_cassette_tape_lite.flac',
+      sample: 'HS_OHH_Lite.flac',
     },
     perc: {
       steps: '-----o----o--o--',
       sound: { ...HOUSE_SOUND, volume: 0.6, reverb: 0.15 },
-      sample: 'T_TSCR2_conga_perc_oneshot_brick.flac',
+      sample: 'HS_CNG_Brick.flac',
     },
     bass: {
       // The loop's own bass is on C until the last beat of every other bar
@@ -50,7 +50,7 @@ export const house: Preset = {
         distortion: 0.15,
         bars: 2,
       },
-      sample: 'MARS_DRSAMPLE_Bass_Warm_C1.flac',
+      sample: 'HS_BAS_Warm_C.flac',
     },
     chord: {
       steps: '------x---------',
@@ -66,12 +66,12 @@ export const house: Preset = {
         delayDivision: '1/8',
         bars: 2,
       },
-      sample: 'SC_SS_sax_note_growl_C.flac',
+      sample: 'HS_SAX_Growl_C.flac',
     },
     fx: {
       steps: 'x---------------',
       sound: { ...HOUSE_SOUND, volume: 0.8, bars: 8 },
-      sample: 'SLS_STHP_115_music_loop_house_falling_Gmin.flac',
+      sample: 'HS_LP_Falling_Gm.flac',
     },
   },
 }

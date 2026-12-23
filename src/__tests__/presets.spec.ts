@@ -57,7 +57,7 @@ describe('PRESETS', () => {
       for (const { type } of TRACK_TYPES) {
         const track = preset.tracks[type]
         expect(track?.steps, `${preset.name} ${type}`).toBeDefined()
-        expect(track?.sample, `${preset.name} ${type}`).toMatch(/^[A-Za-z0-9_]+\.flac$/)
+        expect(track?.sample, `${preset.name} ${type}`).toMatch(/^[A-Za-z0-9_]{1,17}\.flac$/)
       }
     }
   })
@@ -146,14 +146,14 @@ describe('applyPreset', () => {
     expect(result.tempo).toBe(77)
     expect(result.preset).toBe('Boom Bap')
     expect(result.tracks.map((track) => track.sampleUrl)).toEqual([
-      '/samples/boom-bap/BB_KCK_Dusty_01.flac',
-      '/samples/boom-bap/BB_SNR_Crack_04.flac',
-      '/samples/boom-bap/BB_HAT_Closed_02.flac',
-      '/samples/boom-bap/BB_HAT_Open_01.flac',
-      '/samples/boom-bap/cd2_oneshot_percussion_shaker_low_crunch_match.flac',
-      '/samples/boom-bap/SM_RJL_electric_bass_floor_F.flac',
-      '/samples/boom-bap/PJ_OMNIII_Electric_Piano_Souful_Keys_Chord_Bmin.flac',
-      '/samples/boom-bap/MADLIB_154_songstarter_drift_Bmin.flac',
+      '/samples/boom-bap/BB_KCK_Dust.flac',
+      '/samples/boom-bap/BB_SNR_Crack.flac',
+      '/samples/boom-bap/BB_HAT_Tick.flac',
+      '/samples/boom-bap/BB_OHH_Fizz.flac',
+      '/samples/boom-bap/BB_SHK_Crunch.flac',
+      '/samples/boom-bap/BB_BAS_Floor_F.flac',
+      '/samples/boom-bap/BB_KEY_Velvet_Bm.flac',
+      '/samples/boom-bap/BB_LP_Drift_Bm.flac',
     ])
     expect(result.compression).toEqual(toCompression())
     result.tracks.forEach((track, index) => {

@@ -16,42 +16,42 @@ export const neoSoul: Preset = {
     kick: {
       steps: 'x-----x-x-----o-',
       sound: NEO_SOUL_SOUND,
-      sample: 'OS_UMS_kick_direct.flac',
+      sample: 'NS_KCK_Direct.flac',
     },
     snare: {
       steps: '--o-x-----o-x---',
       sound: { ...NEO_SOUL_SOUND, offset: 25 },
-      sample: 'OS_UMS_rim_paradise.flac',
+      sample: 'NS_RIM_Paradise.flac',
     },
     closedHat: {
       steps: 'x-o-x-o-x-o-x-oo',
       sound: { ...NEO_SOUL_SOUND, offset: 10, filter: 7_000 },
-      sample: 'OS_UMS_hihat_diss.flac',
+      sample: 'NS_HAT_Diss.flac',
     },
     openHat: {
       steps: '-------x--------',
       sound: { ...NEO_SOUL_SOUND, volume: 0.6, offset: 10, filter: 7_000 },
-      sample: 'OS_UMS_open_hihat_season.flac',
+      sample: 'NS_OHH_Season.flac',
     },
     perc: {
       steps: '------o-------o-',
       sound: { ...NEO_SOUL_SOUND, reverb: 0.1 },
-      sample: 'OS_UMS_snap_short.flac',
+      sample: 'NS_SNP_Short.flac',
     },
     bass: {
       steps: 'x------x--o-----',
       sound: { ...NEO_SOUL_SOUND, offset: 20, filter: 1_500 },
-      sample: 'JJP_R90SRNB_synth_bass_one_shot_sub_Gm.flac',
+      sample: 'NS_BAS_Sub_G.flac',
     },
     chord: {
       steps: '----------o-----',
       sound: { ...NEO_SOUL_SOUND, filter: 3_500, reverb: 0.3 },
-      sample: 'PJ_NJII_Keys_Mellow_electric_piano_Gmin7.flac',
+      sample: 'NS_KEY_Mellow_Gm7.flac',
     },
     fx: {
       steps: 'x---------------',
       sound: NEO_SOUL_SOUND,
-      sample: 'OS_GHI_80_wherewegoin_Gm.flac',
+      sample: 'NS_LP_Wherego_Gm.flac',
     },
   },
 }

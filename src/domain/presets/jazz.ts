@@ -17,42 +17,42 @@ export const jazz: Preset = {
     kick: {
       steps: 'x-----x---x--o--',
       sound: LONDON_JAZZ_SOUND,
-      sample: 'KMRBI_SJ_kick_one_shot_ghost_note.flac',
+      sample: 'JZ_KCK_Ghost.flac',
     },
     snare: {
       steps: '----x--o-o--x---',
       sound: { ...LONDON_JAZZ_SOUND, offset: 15, decay: 400 },
-      sample: 'KMRBI_SJ_snare_one_shot_gold.flac',
+      sample: 'JZ_SNR_Gold.flac',
     },
     closedHat: {
       steps: 'x-oxx-o-x-oxx---',
       sound: { ...LONDON_JAZZ_SOUND, filter: 9_000, reverb: 0.1 },
-      sample: 'KMRBI_SJ_hihat_one_shot_alchemy.flac',
+      sample: 'JZ_HAT_Alchemy.flac',
     },
     openHat: {
       steps: '--------------x-',
       sound: { ...LONDON_JAZZ_SOUND, filter: 8_000, reverb: 0.15 },
-      sample: 'KMRBI_SJ_open_hihat_one_shot_hiss.flac',
+      sample: 'JZ_OHH_Hiss.flac',
     },
     perc: {
       steps: '----o-------o---',
       sound: { ...LONDON_JAZZ_SOUND, reverb: 0.1 },
-      sample: 'KMRBI_SJ_percussion_shaker_one_shot_doble.flac',
+      sample: 'JZ_SHK_Doble.flac',
     },
     bass: {
       steps: 'x------x--x-----',
       sound: LONDON_JAZZ_SOUND,
-      sample: 'KMRBI_SJ_electric_bass_one_shot_deep_F.flac',
+      sample: 'JZ_BAS_Deep_F.flac',
     },
     chord: {
       steps: '--o-------------',
       sound: { ...LONDON_JAZZ_SOUND, filter: 4_000, reverb: 0.25 },
-      sample: 'dejatru_one_shot_electric_guitar_Fmin9.flac',
+      sample: 'JZ_GTR_Deja_Fm9.flac',
     },
     fx: {
       steps: 'x---------------',
       sound: LONDON_JAZZ_SOUND,
-      sample: 'KMRBI_SJ_83_loop_submersed_intro_Fm.flac',
+      sample: 'JZ_LP_Submerge_Fm.flac',
     },
   },
 }

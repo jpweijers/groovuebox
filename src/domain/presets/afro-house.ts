@@ -16,37 +16,37 @@ export const afroHouse: Preset = {
     kick: {
       steps: 'x---x---x---x---',
       sound: AFRO_HOUSE_SOUND,
-      sample: 'FSS_S2MHEV6_Kick_Equanimity.flac',
+      sample: 'AH_KCK_Calm.flac',
     },
     snare: {
       steps: '----o-------o---',
       sound: { ...AFRO_HOUSE_SOUND, reverb: 0.15 },
-      sample: 'SS_GAT_clap_kwi.flac',
+      sample: 'AH_CLP_Kwi.flac',
     },
     closedHat: {
       steps: 'o--oo--oo--oo--o',
       sound: { ...AFRO_HOUSE_SOUND, volume: 0.3 },
-      sample: 'SS_GAT_shaker_kiwii.flac',
+      sample: 'AH_SHK_Kiwi.flac',
     },
     openHat: {
       steps: '--x---x---x---x-',
       sound: { ...AFRO_HOUSE_SOUND, volume: 0.3 },
-      sample: 'SS_GAT_hihat_open_dede.flac',
+      sample: 'AH_OHH_Dede.flac',
     },
     perc: {
       steps: '--x--x-o--x--o-o',
       sound: { ...AFRO_HOUSE_SOUND, reverb: 0.1 },
-      sample: 'SS_SAP_perc_conga_mid_high_hard.flac',
+      sample: 'AH_CNG_Hard.flac',
     },
     bass: {
       steps: 'x-o---x-o-------',
       sound: { ...AFRO_HOUSE_SOUND, filter: 1_200, pitch: -1, distortion: 0.4 },
-      sample: 'SPS_KB_bass_synth_note_step_stopper_Gb.flac',
+      sample: 'AH_BAS_Step_Gb.flac',
     },
     chord: {
       steps: '----------------',
       sound: { ...AFRO_HOUSE_SOUND, volume: 0.7, pitch: -1 },
-      sample: 'DI_nativetongue_keys_Bmin.flac',
+      sample: 'AH_KEY_Native_Bm.flac',
     },
     fx: {
       steps: 'x---------------',
@@ -56,7 +56,7 @@ export const afroHouse: Preset = {
         delayDivision: '1/4',
         volume: 0.7,
       },
-      sample: 'FO4_AHV1_122_synth_lead_siniqla_Fmin.flac',
+      sample: 'AH_LP_Siniqla_Fm.flac',
     },
   },
 }

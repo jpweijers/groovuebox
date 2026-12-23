@@ -26,8 +26,8 @@ function readSample(path: string): WaveformSample {
 }
 
 const SAMPLES = {
-  'short hit (Techno kick)': 'public/samples/techno/BOS_HDT_Kick_One_Shot_Rumble.flac',
-  'long pad (Techno track 8)': 'public/samples/techno/BOS_HDT_130_Synth_Pad_Loop_Ground_Fm.flac',
+  'short hit (Techno kick)': 'public/samples/techno/TK_KCK_Rumble.flac',
+  'long pad (Techno track 8)': 'public/samples/techno/TK_PAD_Ground_Fm.flac',
 }
 
 describe('computeWaveform while PITCH turns', () => {

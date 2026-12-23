@@ -17,43 +17,43 @@ export const soul: Preset = {
     kick: {
       steps: 'x--o--o---x----o',
       sound: { ...SOUL_SOUND, volume: 0.9 },
-      sample: 'SO_NYC_kick_buff.flac',
+      sample: 'SL_KCK_Buff.flac',
     },
     snare: {
       steps: '----x-------x---',
       // The sample itself starts 15 ms late, so it still lands 10 ms behind the beat
       sound: { ...SOUL_SOUND, offset: -5, volume: 0.75 },
-      sample: 'SO_NYC_snare_rimshot_deadbolt.flac',
+      sample: 'SL_RIM_Deadbolt.flac',
     },
     closedHat: {
       steps: 'x-o-x-o-x-o-x-oo',
       sound: { ...SOUL_SOUND, volume: 0.4, filter: 9_000 },
-      sample: 'TS_BBD_hat_small_closed.flac',
+      sample: 'SL_HAT_Small.flac',
     },
     openHat: {
       steps: '-------x--------',
       sound: { ...SOUL_SOUND, volume: 0.3, filter: 9_000 },
-      sample: 'TS_BBD_hat_open_pearly.flac',
+      sample: 'SL_OHH_Pearl.flac',
     },
     perc: {
       steps: '----------------',
       sound: { ...SOUL_SOUND, volume: 0.9, reverb: 0.1, offset: -50 },
-      sample: 'LEX_TF_perc_one_shot_shaker_mpc.flac',
+      sample: 'SL_SHK_MPC.flac',
     },
     bass: {
       steps: 'x---------------',
       sound: { ...SOUL_SOUND, volume: 0.5, decay: 1_200, bars: 2 },
-      sample: 'KRS_808_subby_C.flac',
+      sample: 'SL_808_Subby_C.flac',
     },
     chord: {
       steps: '------------x---',
       sound: { ...SOUL_SOUND, volume: 0.6, reverb: 0.2, bars: 4 },
-      sample: 'sg_ac85_flamencopicking_fm.flac',
+      sample: 'SL_GTR_Flame_Fm.flac',
     },
     fx: {
       steps: 'x---------------',
       sound: { ...SOUL_SOUND, volume: 0.8, bars: 8 },
-      sample: 'SLS_OS_85_sou_Cmin.flac',
+      sample: 'SL_LP_Sou_Cm.flac',
     },
   },
 }

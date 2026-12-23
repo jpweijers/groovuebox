@@ -28,12 +28,21 @@ describe('parseGroovebox', () => {
     expect(parseGroovebox(JSON.stringify(saved))).toEqual(saved)
   })
 
-  it('points samples from before the conversion to FLAC to their new files', () => {
+  it("gives every track its preset's current sample, whatever the save names", () => {
     const saved = recognizable()
-    const old = JSON.stringify(saved).replace(/\.flac"/g, '.wav"')
-    expect(old).toContain('.wav"')
+    const old = {
+      ...saved,
+      tracks: saved.tracks.map((t) => ({ ...t, sampleUrl: '/samples/old.wav' })),
+    }
 
-    expect(parseGroovebox(old)).toEqual(saved)
+    expect(parseGroovebox(JSON.stringify(old))).toEqual(saved)
+  })
+
+  it('keeps the samples of a preset that no longer exists', () => {
+    const saved = { ...recognizable(), preset: 'Dancehall' }
+    saved.tracks[0]!.sampleUrl = '/samples/dancehall/kick.wav'
+
+    expect(parseGroovebox(JSON.stringify(saved))).toEqual(saved)
   })
 
   it.each([

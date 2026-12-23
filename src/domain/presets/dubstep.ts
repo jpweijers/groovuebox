@@ -18,22 +18,22 @@ export const dubstep: Preset = {
     kick: {
       steps: 'x-----o---x-----',
       sound: DUBSTEP_SOUND,
-      sample: 'TSP_ENEIV3_kick_drop.flac',
+      sample: 'DS_KCK_Drop.flac',
     },
     snare: {
       steps: '--------x-------',
       sound: { ...DUBSTEP_SOUND, reverb: 0.2 },
-      sample: 'OS_FTK_Snare_08.flac',
+      sample: 'DS_SNR_Slab.flac',
     },
     closedHat: {
       steps: 'x--o--x---xo--x-',
       sound: { ...DUBSTEP_SOUND, volume: 0.4 },
-      sample: 'TSP_ENEIV3_hat_closed_chang.flac',
+      sample: 'DS_HAT_Chang.flac',
     },
     openHat: {
       steps: '------------x---',
       sound: { ...DUBSTEP_SOUND, volume: 0.35 },
-      sample: 'tp_ju_hat_one_shot_mid_white_noise.flac',
+      sample: 'DS_OHH_Static.flac',
     },
     perc: {
       steps: '---o---------o-o',
@@ -43,22 +43,22 @@ export const dubstep: Preset = {
         delay: 0.25,
         delayDivision: '1/8',
       },
-      sample: 'Lev_FX_Short_079.flac',
+      sample: 'DS_FX_Blip.flac',
     },
     bass: {
       steps: 'x-----x---------',
       sound: DUBSTEP_SOUND,
-      sample: '91V_UKB2_bass_synth_push_it_dirty_wob_D.flac',
+      sample: 'DS_BAS_Dirty_D.flac',
     },
     chord: {
       steps: '----------x-----',
       sound: { ...DUBSTEP_SOUND, volume: 0.6, decay: 1_900 },
-      sample: 'MO_RO_140_bass_wook_swamp_Dmin.flac',
+      sample: 'DS_BAS_Swamp_Dm.flac',
     },
     fx: {
       steps: 'x---------------',
       sound: { ...DUBSTEP_SOUND, volume: 0.5, bars: 4 },
-      sample: 'UTD_140_bass_loop_chompd_Dmin.flac',
+      sample: 'DS_LP_Chompd_Dm.flac',
     },
   },
 }
