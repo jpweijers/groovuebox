@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import HardwareButton from '@/components/Hardware/HardwareButton.vue'
 
@@ -9,7 +10,12 @@ const props = defineProps<{
   stepNumber: number
 }>()
 
-const emit = defineEmits<{ toggle: []; changeVelocity: [velocity: number] }>()
+const emit = defineEmits<{
+  /** A gesture starts: the `toggle` or `changeVelocity` that follows belongs to it. */
+  grab: []
+  toggle: []
+  changeVelocity: [velocity: number]
+}>()
 
 const previewVelocity = ref(props.velocity)
 const dragging = ref(false)
@@ -21,14 +27,10 @@ const formattedStepNumber = computed(() => {
   return props.stepNumber
 })
 
-watch(
-  () => props.velocity,
-  (velocity) => {
-    if (!dragging.value) {
-      previewVelocity.value = velocity
-    }
-  },
-)
+// Also after a drag: the step may have been given another velocity meanwhile
+watch([() => props.velocity, dragging], () => {
+  if (!dragging.value) previewVelocity.value = props.velocity
+})
 
 const stepStyle = computed(() =>
   props.active ? { '--velocity': `${previewVelocity.value * 100}%` } : undefined,
@@ -40,6 +42,7 @@ const VELOCITY_DRAG_DISTANCE = 100
 let pointerId: number | null = null
 let startY = 0
 let startVelocity = 1
+let startActive = false
 let moved = false
 
 function clampVelocity(value: number): number {
@@ -47,21 +50,24 @@ function clampVelocity(value: number): number {
 }
 
 function startDrag(event: PointerEvent): void {
-  if (event.button !== 0) return
+  // One finger at a time: a second one on the same step changes nothing
+  if (pointerId !== null || event.button !== 0) return
 
   const button = event.currentTarget as HTMLButtonElement
 
   pointerId = event.pointerId
   startY = event.clientY
   startVelocity = props.velocity
+  startActive = props.active
   previewVelocity.value = props.velocity
   moved = false
 
   button.setPointerCapture(event.pointerId)
+  emit('grab')
 }
 
 function moveDrag(event: PointerEvent): void {
-  if (event.pointerId !== pointerId || !props.active) return
+  if (event.pointerId !== pointerId || !startActive) return
 
   const distance = startY - event.clientY
 
@@ -91,11 +97,18 @@ function finishDrag(event: PointerEvent): void {
 
 /** The browser took the gesture away: nothing changes, not even by accident. */
 function cancelDrag(event: PointerEvent): void {
-  if (event.pointerId !== pointerId) return
+  if (event.pointerId === pointerId) cancelInteraction()
+}
 
+function cancelInteraction(): void {
   resetInteraction()
   previewVelocity.value = props.velocity
 }
+
+// Off screen, the browser may never report that the finger lifted, and a held step ignores others
+useEventListener(document, 'visibilitychange', () => {
+  if (document.visibilityState === 'hidden') cancelInteraction()
+})
 
 function resetInteraction(): void {
   pointerId = null

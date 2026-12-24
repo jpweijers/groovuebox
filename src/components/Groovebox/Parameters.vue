@@ -60,12 +60,22 @@ const pages = computed<Page[]>(() => [
 const pageName = ref('Sound I')
 const page = computed(() => pages.value.find(({ name }) => name === pageName.value)!)
 
+/**
+ * Per knob, the position of the track that was selected when its gesture started: the gesture
+ * stays on that track. Not its id, because Clear All gives every track a new one.
+ */
+const grabbedTracks = new Map<SoundParameter, number>()
+
 function trackKnobs(...names: TrackParameterName[]): Knob[] {
   return names.map((name) => ({
     parameter: TRACK_PARAMETERS[name],
     value: selectedTrack.value[name],
     set: (value) =>
-      setTrackParameter(selectedTrack.value.id, name, value as TrackParameters[typeof name]),
+      setTrackParameter(
+        state.value.tracks[grabbedTracks.get(TRACK_PARAMETERS[name])!]!.id,
+        name,
+        value as TrackParameters[typeof name],
+      ),
   }))
 }
 
@@ -173,6 +183,7 @@ const mix = computed(() => (page.value.global ? toMixPoints(columns.value) : und
         v-for="knob in knobs"
         :key="knob.parameter.label"
         v-bind="encoderProps(knob)"
+        @grab="grabbedTracks.set(knob.parameter, state.selectedTrack)"
         @update:model-value="(value) => turn(knob, value)"
       />
       <HardwareEncoder
@@ -188,7 +199,7 @@ const mix = computed(() => (page.value.global ? toMixPoints(columns.value) : und
         v-for="{ name } in pages"
         :key="name"
         :active="name === pageName"
-        @click="pageName = name"
+        @tap="pageName = name"
       >
         {{ name }}
       </HardwareButton>

@@ -25,8 +25,8 @@ const { state, presetTempo, setBpm, play, stop, resetAllTracks, resetToStartingG
       @update:model-value="(bpm) => setBpm(bpm)"
     />
     <div class="transport">
-      <HardwareButton @click="stop()">■ STOP</HardwareButton>
-      <HardwareButton :active="state.isPlaying" class="play" @click="play()"
+      <HardwareButton @tap="stop()">■ STOP</HardwareButton>
+      <HardwareButton :active="state.isPlaying" class="play" @tap="play()"
         ><TriangleIcon direction="right" /> PLAY</HardwareButton
       >
       <HardwareButton hold :hold-ms="RESET_HOLD_MS" @hold="resetAllTracks()"

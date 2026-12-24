@@ -46,6 +46,13 @@ function mountEncoder(props: { min?: number; max?: number; mode?: 'log' | 'linea
   return { wrapper, knob, values }
 }
 
+/** The page goes off screen or comes back, as when switching to another app. */
+function changeVisibility(state: DocumentVisibilityState): void {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+  document.dispatchEvent(new Event('visibilitychange'))
+  visibility.mockRestore()
+}
+
 function last(values: unknown[]): unknown {
   return values[values.length - 1]
 }
@@ -229,6 +236,104 @@ describe('HardwareEncoder drag', () => {
     // The first finger still turns the knob
     pointer(knob, 'pointermove', 10, 75)
     expect(values()).toEqual([70])
+  })
+
+  it('ignores a second finger that comes down on a held knob', () => {
+    const { knob, values } = mountEncoder()
+    const second = { pointerId: 2 }
+
+    pointer(knob, 'pointerdown', 10, 100)
+    pointer(knob, 'pointermove', 10, 90)
+    expect(values()).toEqual([58])
+
+    pointer(knob, 'pointerdown', 10, 200, second)
+    pointer(knob, 'pointermove', 10, 150, second)
+    pointer(knob, 'pointerup', 10, 150, second)
+    vi.advanceTimersToNextFrame()
+    expect(knob.setPointerCapture).toHaveBeenCalledTimes(1)
+    expect(values()).toEqual([58])
+
+    // The first finger goes on from where it started
+    pointer(knob, 'pointermove', 10, 75)
+    pointer(knob, 'pointerup', 10, 75)
+    expect(last(values())).toBe(70)
+
+    // Once it has let go, another finger can turn the knob
+    pointer(knob, 'pointerdown', 10, 100, second)
+    pointer(knob, 'pointermove', 10, 90, second)
+    pointer(knob, 'pointerup', 10, 90, second)
+    expect(knob.setPointerCapture).toHaveBeenLastCalledWith(2)
+    expect(last(values())).toBe(78)
+  })
+
+  it('is let go when the page is hidden, so that another finger can turn it', () => {
+    const { knob, values } = mountEncoder()
+
+    pointer(knob, 'pointerdown', 10, 100)
+    pointer(knob, 'pointermove', 10, 90)
+    pointer(knob, 'pointermove', 10, 75)
+    changeVisibility('hidden')
+    vi.advanceTimersToNextFrame()
+    pointer(knob, 'pointermove', 10, 60)
+    expect(values()).toEqual([58])
+
+    // The first finger's pointerup never came. The value given to the knob is still 50
+    pointer(knob, 'pointerdown', 10, 100, { pointerId: 2 })
+    pointer(knob, 'pointermove', 10, 75, { pointerId: 2 })
+    expect(last(values())).toBe(70)
+  })
+
+  it('stays held when the page becomes visible', () => {
+    const { knob, values } = mountEncoder()
+
+    pointer(knob, 'pointerdown', 10, 100)
+    changeVisibility('visible')
+    pointer(knob, 'pointermove', 10, 75)
+
+    expect(values()).toEqual([70])
+  })
+
+  it('emits grab once at the start of a gesture', () => {
+    const { wrapper, knob } = mountEncoder()
+
+    pointer(knob, 'pointerdown', 10, 100)
+    pointer(knob, 'pointerdown', 10, 100, { pointerId: 2 })
+    pointer(knob, 'pointermove', 10, 75)
+    pointer(knob, 'pointerup', 10, 75)
+
+    expect(wrapper.emitted('grab')).toHaveLength(1)
+  })
+
+  it('starts the next drag from the value it is given, when that changed during a drag', async () => {
+    const { wrapper, knob, values } = mountEncoder()
+
+    pointer(knob, 'pointerdown', 10, 100)
+    await wrapper.setProps({ modelValue: 20 })
+    pointer(knob, 'pointermove', 10, 75)
+    pointer(knob, 'pointerup', 10, 75)
+    expect(values()).toEqual([70])
+    await nextTick()
+
+    vi.advanceTimersByTime(1000)
+    pointer(knob, 'pointerdown', 10, 100)
+    pointer(knob, 'pointermove', 10, 90)
+    expect(last(values())).toBe(28)
+  })
+
+  it('turns two knobs at the same time, each with its own finger', () => {
+    const one = mountEncoder()
+    const two = mountEncoder()
+    const second = { pointerId: 2 }
+
+    pointer(one.knob, 'pointerdown', 10, 100)
+    pointer(two.knob, 'pointerdown', 10, 100, second)
+    pointer(one.knob, 'pointermove', 10, 75)
+    pointer(two.knob, 'pointermove', 10, 125, second)
+    pointer(one.knob, 'pointerup', 10, 75)
+    pointer(two.knob, 'pointerup', 10, 125, second)
+
+    expect(one.values()).toEqual([70])
+    expect(two.values()).toEqual([30])
   })
 
   it('does not jump back when an older value arrives during the drag', async () => {

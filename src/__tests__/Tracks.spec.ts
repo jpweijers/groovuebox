@@ -3,6 +3,7 @@ import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
 import { installFakeTickWorker } from './fakeWorker'
+import { tap as tapElement } from './tap'
 
 beforeEach(() => {
   vi.resetModules()
@@ -42,8 +43,7 @@ describe('Tracks preset picker', () => {
   it('goes to the next preset on a tap of Next preset', async () => {
     const { state, button, lcd } = await mountTracks()
 
-    button('Next preset').click()
-    await nextTick()
+    await tapElement(button('Next preset'))
 
     expect(state.value.preset).toBe('House')
     expect(lcd()).toBe('House')
@@ -52,8 +52,7 @@ describe('Tracks preset picker', () => {
   it('goes to the previous preset on a tap of Previous preset', async () => {
     const { state, button, lcd } = await mountTracks()
 
-    button('Previous preset').click()
-    await nextTick()
+    await tapElement(button('Previous preset'))
 
     expect(state.value.preset).toBe('Christmas')
     expect(lcd()).toBe('Christmas')
@@ -75,7 +74,7 @@ describe('Tracks buttons', () => {
       const { active, color } = button(label).props()
       return active ? color : null
     }
-    const tap = (label: string) => button(label).trigger('click')
+    const tap = (label: string) => tapElement(button(label).element)
 
     return { groovebox, light, tap }
   }

@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 import { PRESETS } from '@/domain/presets.ts'
 import { installFakeStorage, installFakeWebAudio } from './fakeWebAudio'
 import { installFakeTickWorker } from './fakeWorker'
+import { tap } from './tap'
 
 beforeEach(() => {
   vi.resetModules()
@@ -115,12 +116,6 @@ describe('Global Clear All and Reset', () => {
     return { state: groovebox.state, button, activeKickSteps }
   }
 
-  function tap(target: Element): void {
-    pointer(target, 'pointerdown', 0)
-    pointer(target, 'pointerup', 0)
-    target.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-  }
-
   function holdFor(target: Element, ms: number): void {
     pointer(target, 'pointerdown', 0)
     vi.advanceTimersByTime(ms)
@@ -131,7 +126,7 @@ describe('Global Clear All and Reset', () => {
   it.each(['Clear All', 'Reset'])('does nothing on a tap of %s', async (label) => {
     const { state, button, activeKickSteps } = await mountWrecked()
 
-    tap(button(label))
+    holdFor(button(label), 0)
     holdFor(button(label), 499)
 
     expect(state.value.tempo).toBe(150)
@@ -167,11 +162,11 @@ describe('Global Play and Stop', () => {
     const button = (label: string) =>
       wrapper.findAllComponents(HardwareButton).find((found) => found.text().includes(label))!
 
-    await button('PLAY').trigger('click')
+    await tap(button('PLAY').element)
     expect(state.value.isPlaying).toBe(true)
     expect(button('PLAY').props('active')).toBe(true)
 
-    await button('STOP').trigger('click')
+    await tap(button('STOP').element)
     expect(state.value.isPlaying).toBe(false)
     expect(button('PLAY').props('active')).toBe(false)
   })

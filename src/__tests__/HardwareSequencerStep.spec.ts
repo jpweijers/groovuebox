@@ -35,6 +35,13 @@ function mountStep() {
   return { wrapper, step, velocityShown }
 }
 
+/** The page goes off screen or comes back, as when switching to another app. */
+function changeVisibility(state: DocumentVisibilityState): void {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+  document.dispatchEvent(new Event('visibilitychange'))
+  visibility.mockRestore()
+}
+
 describe('HardwareSequencerStep', () => {
   it('toggles on a tap', () => {
     const { wrapper, step } = mountStep()
@@ -139,6 +146,90 @@ describe('HardwareSequencerStep', () => {
     pointer(step, 'pointerup', 75)
 
     expect(wrapper.emitted('changeVelocity')).toEqual([[0.75]])
+  })
+
+  it('toggles once when a second finger taps a held step', () => {
+    const { wrapper, step } = mountStep()
+    const second = { pointerId: 2 }
+
+    pointer(step, 'pointerdown', 100)
+    pointer(step, 'pointerdown', 100, second)
+    pointer(step, 'pointerup', 100, second)
+    expect(wrapper.emitted('toggle')).toBeUndefined()
+    expect(step.setPointerCapture).toHaveBeenCalledTimes(1)
+
+    pointer(step, 'pointerup', 100)
+    expect(wrapper.emitted('toggle')).toHaveLength(1)
+  })
+
+  it('keeps the velocity drag of the first finger when a second one taps the step', () => {
+    const { wrapper, step } = mountStep()
+    const second = { pointerId: 2 }
+
+    pointer(step, 'pointerdown', 100)
+    pointer(step, 'pointermove', 90)
+    pointer(step, 'pointerdown', 40, second)
+    pointer(step, 'pointermove', 20, second)
+    pointer(step, 'pointerup', 20, second)
+    pointer(step, 'pointermove', 75)
+    pointer(step, 'pointerup', 75)
+
+    expect(wrapper.emitted('changeVelocity')).toEqual([[0.75]])
+    expect(wrapper.emitted('toggle')).toBeUndefined()
+  })
+
+  it('is let go when the page is hidden, so that another finger can toggle it', async () => {
+    const { wrapper, step, velocityShown } = mountStep()
+
+    pointer(step, 'pointerdown', 100)
+    pointer(step, 'pointermove', 75)
+    await wrapper.vm.$nextTick()
+    expect(velocityShown()).toBe('75%')
+
+    changeVisibility('hidden')
+    await wrapper.vm.$nextTick()
+    expect(velocityShown()).toBe('50%')
+    pointer(step, 'pointermove', 60)
+    expect(wrapper.emitted('changeVelocity')).toBeUndefined()
+    expect(wrapper.emitted('toggle')).toBeUndefined()
+
+    // The first finger's pointerup never came
+    pointer(step, 'pointerdown', 100, { pointerId: 2 })
+    pointer(step, 'pointerup', 100, { pointerId: 2 })
+    expect(wrapper.emitted('toggle')).toHaveLength(1)
+  })
+
+  it('stays held when the page becomes visible', () => {
+    const { wrapper, step } = mountStep()
+
+    pointer(step, 'pointerdown', 100)
+    changeVisibility('visible')
+    pointer(step, 'pointerup', 100)
+
+    expect(wrapper.emitted('toggle')).toHaveLength(1)
+  })
+
+  it('emits grab once at the start of a gesture', () => {
+    const { wrapper, step } = mountStep()
+
+    pointer(step, 'pointerdown', 100)
+    pointer(step, 'pointerdown', 100, { pointerId: 2 })
+    pointer(step, 'pointerup', 100)
+
+    expect(wrapper.emitted('grab')).toHaveLength(1)
+  })
+
+  it('shows the velocity it is given again after a drag', async () => {
+    const { wrapper, step, velocityShown } = mountStep()
+
+    pointer(step, 'pointerdown', 100)
+    pointer(step, 'pointermove', 75)
+    await wrapper.setProps({ velocity: 0.1 })
+    expect(velocityShown()).toBe('75%')
+
+    pointer(step, 'pointerup', 75)
+    await wrapper.vm.$nextTick()
+    expect(velocityShown()).toBe('10%')
   })
 
   it('follows a new velocity, but not during a drag', async () => {

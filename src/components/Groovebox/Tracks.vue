@@ -41,11 +41,11 @@ function isBacklit(track: Track): boolean {
 <template>
   <HardwareSection class="tracks" title="Tracks">
     <div class="preset">
-      <HardwareButton class="preset__arrow" aria-label="Previous preset" @click="previousPreset()"
+      <HardwareButton class="preset__arrow" aria-label="Previous preset" @tap="previousPreset()"
         ><TriangleIcon direction="left"
       /></HardwareButton>
       <HardwareLCD class="preset__name">{{ state.preset }}</HardwareLCD>
-      <HardwareButton class="preset__arrow" aria-label="Next preset" @click="nextPreset()"
+      <HardwareButton class="preset__arrow" aria-label="Next preset" @tap="nextPreset()"
         ><TriangleIcon direction="right"
       /></HardwareButton>
     </div>
@@ -55,22 +55,19 @@ function isBacklit(track: Track): boolean {
         :key="index"
         :active="isBacklit(track)"
         :color="trackColor(track)"
-        @click="selectTrack(index)"
+        @tap="selectTrack(index)"
       >
         T0{{ index + 1 }}
       </HardwareButton>
     </div>
     <div class="mode-row">
-      <HardwareButton
-        :active="selectedTrack.muted"
-        color="blue"
-        @click="toggleMute(selectedTrack.id)"
+      <HardwareButton :active="selectedTrack.muted" color="blue" @tap="toggleMute(selectedTrack.id)"
         >Mute</HardwareButton
       >
       <HardwareButton
         :active="isTrackSoloed(selectedTrack.id)"
         color="red"
-        @click="toggleSolo(selectedTrack.id)"
+        @tap="toggleSolo(selectedTrack.id)"
         >Solo</HardwareButton
       >
     </div>

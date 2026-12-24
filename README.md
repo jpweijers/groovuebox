@@ -35,7 +35,7 @@ At a party the tablet sits on a table and anybody can grab it. To keep the brows
 
 1. **Add it to the home screen.** On iOS: Share → Add to Home Screen. On Android: the browser menu → Install app. Opened from the home screen, GrooVueBox runs fullscreen, without browser bars. In a browser that supports it, the ⛶ button in the top-right corner also goes fullscreen.
 2. **Open it once with Wi-Fi.** The first visit caches everything, the samples included, so it keeps working when the party Wi-Fi is bad. The screen stays on while GrooVueBox is open.
-3. **Lock the tablet to the app.** On iOS, use Guided Access (Settings → Accessibility → Guided Access, then triple-click the side button). On Android, use screen pinning (Settings → Security → App pinning, then pin the app from the recent apps screen). A web page can't block Android's system back gesture, but screen pinning keeps the app in front.
+3. **Lock the tablet to the app.** On iOS, use Guided Access (Settings → Accessibility → Guided Access, then triple-click the side button). On Android, use screen pinning (Settings → Security → App pinning, then pin the app from the recent apps screen). A web page can't block Android's system back gesture, but screen pinning keeps the app in front. It can't block the four- and five-finger gestures of an iPad either, which switch apps when several people play at once: turn them off in Settings → Multitasking & Gestures.
 
 ## Development
 

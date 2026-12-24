@@ -1,10 +1,15 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import HardwareButton from '@/components/Hardware/HardwareButton.vue'
+import { tap } from './tap'
 
-async function pointer(wrapper: ReturnType<typeof mount>, type: string): Promise<void> {
+async function pointer(
+  wrapper: ReturnType<typeof mount>,
+  type: string,
+  pointerId = 1,
+): Promise<void> {
   wrapper.element.dispatchEvent(
-    new PointerEvent(type, { pointerId: 1, button: 0, bubbles: true, cancelable: true }),
+    new PointerEvent(type, { pointerId, button: 0, bubbles: true, cancelable: true }),
   )
   await wrapper.vm.$nextTick()
 }
@@ -29,6 +34,38 @@ describe('HardwareButton pressed look', () => {
     },
   )
 
+  it.each(['pointerup', 'pointercancel', 'pointerleave'])(
+    'stays pressed until the last finger is released by %s',
+    async (type) => {
+      const wrapper = mount(HardwareButton)
+
+      await pointer(wrapper, 'pointerdown', 1)
+      await pointer(wrapper, 'pointerdown', 2)
+      await pointer(wrapper, type, 1)
+      expect(wrapper.classes()).toContain('pressed')
+
+      await pointer(wrapper, type, 2)
+      expect(wrapper.classes()).not.toContain('pressed')
+    },
+  )
+
+  it('does not stay pressed when the page was hidden before the finger lifted', async () => {
+    const wrapper = mount(HardwareButton)
+    await pointer(wrapper, 'pointerdown', 1)
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    visibility.mockRestore()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.classes()).not.toContain('pressed')
+
+    // The first finger's pointerup never came
+    await pointer(wrapper, 'pointerdown', 2)
+    expect(wrapper.classes()).toContain('pressed')
+    await pointer(wrapper, 'pointerup', 2)
+    expect(wrapper.classes()).not.toContain('pressed')
+  })
+
   it('still calls the pointer listeners of its parent', async () => {
     const calls: string[] = []
     const wrapper = mount(HardwareButton, {
@@ -42,6 +79,114 @@ describe('HardwareButton pressed look', () => {
     await pointer(wrapper, 'pointerup')
 
     expect(calls).toEqual(['down', 'up'])
+  })
+})
+
+describe('HardwareButton tap', () => {
+  function mountButton(props: { hold?: boolean; momentary?: boolean } = {}) {
+    const wrapper = mount(HardwareButton, { props })
+    const button = wrapper.element as HTMLElement
+    // jsdom has no pointer capture
+    button.setPointerCapture = vi.fn()
+    button.getBoundingClientRect = () => new DOMRect(0, 0, 100, 50)
+    const send = (type: string, init: PointerEventInit = {}) =>
+      button.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, ...init }))
+    const click = (detail: number) => button.dispatchEvent(new MouseEvent('click', { detail }))
+    const taps = () => wrapper.emitted('tap')?.length ?? 0
+    return { button, send, click, taps }
+  }
+
+  it('taps when the finger lifts, without a click', () => {
+    const { send, taps } = mountButton()
+
+    send('pointerdown')
+    expect(taps()).toBe(0)
+
+    send('pointerup')
+    expect(taps()).toBe(1)
+  })
+
+  it('does not tap again for the click that follows', async () => {
+    const { button, click, taps } = mountButton()
+
+    await tap(button)
+    click(1)
+
+    expect(taps()).toBe(1)
+  })
+
+  it('taps for a click without a pointer, as from the keyboard', () => {
+    const { click, taps } = mountButton()
+
+    click(0)
+
+    expect(taps()).toBe(1)
+  })
+
+  it('does not tap when the finger lifts outside the button', () => {
+    const { send, taps } = mountButton()
+
+    send('pointerdown', { clientX: 90, clientY: 40 })
+    send('pointerup', { clientX: 130, clientY: 40 })
+
+    expect(taps()).toBe(0)
+  })
+
+  it.each(['pointercancel', 'pointerleave', 'lostpointercapture'])(
+    'does not tap after %s',
+    (type) => {
+      const { send, taps } = mountButton()
+
+      send('pointerdown')
+      send(type)
+      send('pointerup')
+
+      expect(taps()).toBe(0)
+    },
+  )
+
+  it('ignores the other mouse buttons', () => {
+    const { send, taps } = mountButton()
+
+    send('pointerdown', { button: 2 })
+    send('pointerup', { button: 2 })
+
+    expect(taps()).toBe(0)
+  })
+
+  it.each([
+    ['first', 1, 2],
+    ['second', 2, 1],
+  ])('taps once for two fingers when the %s lifts first', (_, lifted, last) => {
+    const { send, taps } = mountButton()
+
+    send('pointerdown', { pointerId: 1 })
+    send('pointerdown', { pointerId: 2 })
+    send('pointerup', { pointerId: lifted })
+    send('pointerup', { pointerId: last })
+
+    expect(taps()).toBe(1)
+  })
+
+  it('can be tapped again after the page was hidden before the finger lifted', async () => {
+    const { button, send, taps } = mountButton()
+    send('pointerdown', { pointerId: 1 })
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    visibility.mockRestore()
+    await tap(button, 2)
+
+    expect(taps()).toBe(1)
+  })
+
+  it.each([{ hold: true }, { momentary: true }])('never taps with %o', async (props) => {
+    const { button, click, taps } = mountButton(props)
+
+    await tap(button)
+    click(0)
+
+    expect(taps()).toBe(0)
   })
 })
 
@@ -146,6 +291,26 @@ describe('HardwareButton hold', () => {
     vi.advanceTimersByTime(1000)
 
     expect(wrapper.emitted('hold')).toHaveLength(2)
+  })
+
+  it('neither restarts nor cancels the hold for a second finger', async () => {
+    const { wrapper, button, filling } = mountHold()
+
+    await pointer(wrapper, 'pointerdown', 1)
+    vi.advanceTimersByTime(500)
+    await pointer(wrapper, 'pointerdown', 2)
+    await pointer(wrapper, 'pointerup', 2)
+    expect(filling()).toBe(true)
+    expect(wrapper.classes()).toContain('pressed')
+    expect(button.setPointerCapture).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(499)
+    expect(wrapper.emitted('hold')).toBeUndefined()
+    vi.advanceTimersByTime(1)
+    expect(wrapper.emitted('hold')).toHaveLength(1)
+
+    vi.advanceTimersByTime(5000)
+    expect(wrapper.emitted('hold')).toHaveLength(1)
   })
 
   it('fills while held and stops filling on release', async () => {

@@ -8,7 +8,7 @@ const props = withDefaults(
   defineProps<{
     active?: boolean
     color?: BacklightColor
-    /** Only acts after being held, and then emits `hold` instead of relying on a click. */
+    /** Only acts after being held, and then emits `hold` instead of `tap`. */
     hold?: boolean
     /** How long `hold` takes. A second by default: long enough that a bump does nothing. */
     holdMs?: number
@@ -24,27 +24,37 @@ const props = withDefaults(
   },
 )
 
-const emit = defineEmits<{ hold: []; press: []; release: [] }>()
+const emit = defineEmits<{ tap: []; hold: []; press: []; release: [] }>()
 
 // iOS Safari often shows no `:active` on a short tap, so the button keeps its own pressed state
-const pressed = ref(false)
+// for every finger on it: it stays pressed until the last one lets go
+const fingers = ref(new Set<number>())
 const holding = ref(false)
 
 let holdTimer: ReturnType<typeof setTimeout> | null = null
 let holdPointerId: number | null = null
 /** The finger on a momentary button. */
 let momentaryPointerId: number | null = null
+/** The finger that can tap a normal button: the first one on it. */
+let tapPointerId: number | null = null
 
 function press(event: PointerEvent): void {
   if (props.momentary) return pressMomentary(event)
 
-  pressed.value = true
+  fingers.value.add(event.pointerId)
 
-  if (!props.hold || event.button !== 0) return
+  if (event.button !== 0) return
+
+  if (props.hold) startHold(event)
+  else tapPointerId ??= event.pointerId
+}
+
+function startHold(event: PointerEvent): void {
+  // A second finger during a hold neither restarts nor cancels it
+  if (holdPointerId !== null) return
 
   const button = event.currentTarget as HTMLButtonElement
 
-  cancelHold()
   holdPointerId = event.pointerId
   holding.value = true
   button.setPointerCapture(event.pointerId)
@@ -58,27 +68,44 @@ function press(event: PointerEvent): void {
 // With the pointer captured, the browser sends no `pointerleave` while the finger is down,
 // so sliding off is noticed here
 function move(event: PointerEvent): void {
-  if (event.pointerId !== holdPointerId) return
+  if (event.pointerId === holdPointerId && !isInside(event)) cancelHold()
+}
 
+function isInside(event: PointerEvent): boolean {
   const { left, right, top, bottom } = (
     event.currentTarget as HTMLButtonElement
   ).getBoundingClientRect()
-  const inside =
+  return (
     event.clientX >= left &&
     event.clientX <= right &&
     event.clientY >= top &&
     event.clientY <= bottom
-
-  if (!inside) cancelHold()
+  )
 }
 
-/** Letting go, sliding off or losing the pointer: the press ends and a hold that wasn't done does nothing. */
+/**
+ * Letting go, sliding off or losing the pointer: the press ends and a hold that wasn't done does
+ * nothing. Only letting go on the button is a tap.
+ */
 function release(event: PointerEvent): void {
   if (props.momentary) return releaseMomentary(event)
 
-  pressed.value = false
+  fingers.value.delete(event.pointerId)
 
   if (event.pointerId === holdPointerId) cancelHold()
+  if (event.pointerId === tapPointerId) {
+    tapPointerId = null
+    // A touch stays captured and sends no `pointerleave`, so sliding off is noticed here
+    if (event.type === 'pointerup' && isInside(event)) emit('tap')
+  }
+}
+
+/**
+ * Taps don't wait for a `click`, because a second finger on the screen gets none. One without a
+ * pointer (`detail` 0), as from the keyboard, still counts; any other follows a `pointerup`.
+ */
+function click(event: MouseEvent): void {
+  if (event.detail === 0 && !props.hold && !props.momentary) emit('tap')
 }
 
 function cancelHold(): void {
@@ -93,7 +120,7 @@ function pressMomentary(event: PointerEvent): void {
   if (momentaryPointerId !== null || event.button !== 0) return
 
   momentaryPointerId = event.pointerId
-  pressed.value = true
+  fingers.value.add(event.pointerId)
   // Keeps the finger on the button when it slides off
   ;(event.currentTarget as HTMLButtonElement).setPointerCapture(event.pointerId)
   emit('press')
@@ -107,14 +134,18 @@ function releaseMomentary(event: PointerEvent): void {
 function endMomentary(): void {
   if (momentaryPointerId === null) return
 
+  fingers.value.delete(momentaryPointerId)
   momentaryPointerId = null
-  pressed.value = false
   emit('release')
 }
 
 // Off screen, the browser may never report that the finger lifted
 useEventListener(document, 'visibilitychange', () => {
-  if (document.visibilityState === 'hidden') endMomentary()
+  if (document.visibilityState !== 'hidden') return
+
+  endMomentary()
+  fingers.value.clear()
+  tapPointerId = null
 })
 
 onBeforeUnmount(() => {
@@ -126,7 +157,7 @@ onBeforeUnmount(() => {
 <template>
   <button
     class="hardware-button"
-    :class="{ pressed, holding }"
+    :class="{ pressed: fingers.size > 0, holding }"
     :style="{ '--hold-duration': `${holdMs}ms` }"
     @pointerdown="press"
     @pointermove="move"
@@ -134,6 +165,7 @@ onBeforeUnmount(() => {
     @pointercancel="release"
     @pointerleave="release"
     @lostpointercapture="release"
+    @click="click"
   >
     <span :class="[{ active: active }, `backlight-${color}`]" />
     <span v-if="hold" class="hold-fill" :class="`backlight-${color}`" />

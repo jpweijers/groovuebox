@@ -39,7 +39,7 @@ async function mountSequencer() {
   const lit = () =>
     wrapper.findAll('.led').flatMap((led, index) => (led.classes('on') ? [index] : []))
 
-  return { groovebox, step, lit }
+  return { groovebox, wrapper, step, lit }
 }
 
 describe('Sequencer', () => {
@@ -85,5 +85,89 @@ describe('Sequencer', () => {
 
     expect(steps()[0]).toEqual({ active: true, velocity: 0.75 })
     expect(steps().slice(1)).toEqual(others)
+  })
+
+  describe('with another track selected while a step is held', () => {
+    /** Step 0 is on for T01, held and then T05 is selected, where it has another velocity. */
+    async function holdAndSelectT05(activeOnT05: boolean) {
+      const { groovebox, wrapper, step } = await mountSequencer()
+      const stepOf = (track: number) => groovebox.state.value.tracks[track]!.steps[0]!
+      stepOf(4).active = activeOnT05
+      stepOf(4).velocity = 0.4
+      await nextTick()
+      const held = step(0)
+      const shown = () =>
+        (wrapper.findAll('.step')[0]!.element as HTMLElement).style.getPropertyValue('--velocity')
+
+      pointer(held, 'pointerdown', 100)
+      groovebox.selectTrack(4)
+      await nextTick()
+
+      return { stepOf, held, shown }
+    }
+
+    it.each([true, false])('toggles the first track, step on for T05: %s', async (active) => {
+      const { stepOf, held } = await holdAndSelectT05(active)
+
+      pointer(held, 'pointerup', 100)
+      expect(stepOf(0)).toEqual({ active: false, velocity: 1 })
+      expect(stepOf(4)).toEqual({ active, velocity: 0.4 })
+
+      // The next gesture is for the selected track
+      pointer(held, 'pointerdown', 100)
+      pointer(held, 'pointerup', 100)
+      expect(stepOf(0).active).toBe(false)
+      expect(stepOf(4).active).toBe(!active)
+    })
+
+    it.each([true, false])(
+      'changes the velocity of the first track, step on for T05: %s',
+      async (active) => {
+        const { stepOf, held, shown } = await holdAndSelectT05(active)
+
+        pointer(held, 'pointermove', 125)
+        await nextTick()
+        pointer(held, 'pointerup', 125)
+        await nextTick()
+
+        expect(stepOf(0)).toEqual({ active: true, velocity: 0.75 })
+        expect(stepOf(4)).toEqual({ active, velocity: 0.4 })
+        expect(shown()).toBe(active ? '40%' : '')
+      },
+    )
+
+    it('still changes its own track after Clear All', async () => {
+      const { groovebox, step } = await mountSequencer()
+      const active = (track: number, index: number) =>
+        groovebox.state.value.tracks[track]!.steps[index]!.active
+      groovebox.selectTrack(4)
+      await nextTick()
+      const held = step(3)
+
+      pointer(held, 'pointerdown', 100)
+      groovebox.resetAllTracks()
+      await nextTick()
+      pointer(held, 'pointerup', 100)
+
+      // Clear All selects T01 again
+      expect([active(0, 3), active(4, 3)]).toEqual([false, true])
+    })
+
+    it('still changes the velocity on its own track after Clear All', async () => {
+      const { groovebox, step } = await mountSequencer()
+      const stepOf = (track: number) => groovebox.state.value.tracks[track]!.steps[3]!
+      groovebox.selectTrack(4)
+      stepOf(4).active = true
+      await nextTick()
+      const held = step(3)
+
+      pointer(held, 'pointerdown', 100)
+      groovebox.resetAllTracks()
+      await nextTick()
+      pointer(held, 'pointermove', 125)
+      pointer(held, 'pointerup', 125)
+
+      expect([stepOf(0).velocity, stepOf(4).velocity]).toEqual([1, 0.75])
+    })
   })
 })

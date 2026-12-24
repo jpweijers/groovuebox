@@ -3,6 +3,16 @@ import { useGroovebox } from '@/composables/useGroovebox.ts'
 import HardwareSequencerStep from '@/components/Hardware/HardwareSequencerStep.vue'
 
 const { state, selectedTrack, toggleStep, setTrackVelocity } = useGroovebox()
+
+/**
+ * Per step, the position of the track that was selected when its gesture started: the gesture
+ * stays on that track. Not its id, because Clear All gives every track a new one.
+ */
+const grabbedTracks: number[] = []
+
+function grabbedTrackId(index: number): string {
+  return state.value.tracks[grabbedTracks[index]!]!.id
+}
 </script>
 
 <template>
@@ -16,8 +26,9 @@ const { state, selectedTrack, toggleStep, setTrackVelocity } = useGroovebox()
         :velocity="step.velocity"
         :current="state.currentStep === index"
         :step-number="index + 1"
-        @toggle="toggleStep(selectedTrack.id, index)"
-        @change-velocity="(velocity) => setTrackVelocity(selectedTrack.id, index, velocity)"
+        @grab="grabbedTracks[index] = state.selectedTrack"
+        @toggle="toggleStep(grabbedTrackId(index), index)"
+        @change-velocity="(velocity) => setTrackVelocity(grabbedTrackId(index), index, velocity)"
       />
     </div>
     <div class="beat-groups">

@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { useEventListener } from '@vueuse/core'
 import { throttlePerFrame } from '@/composables/throttlePerFrame.ts'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
@@ -20,6 +21,8 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  /** A gesture starts: every value until the next `grab` belongs to it. */
+  grab: []
   'update:modelValue': [value: number]
 }>()
 
@@ -32,14 +35,10 @@ const DOUBLE_TAP_MAX_DISTANCE_PX = 10
 const dragging = ref(false)
 const previewValue = ref(props.modelValue)
 
-watch(
-  () => props.modelValue,
-  (value) => {
-    if (!dragging.value) {
-      previewValue.value = value
-    }
-  },
-)
+// Also after a drag: the knob may have been given another value meanwhile
+watch([() => props.modelValue, dragging], () => {
+  if (!dragging.value) previewValue.value = props.modelValue
+})
 
 const knobStyle = computed(() => ({
   '--knob-angle': `${visualRotation.value}deg`,
@@ -103,7 +102,8 @@ let lastTap: { time: number; x: number; y: number } | null = null
 function startDrag(event: PointerEvent): void {
   event.preventDefault()
 
-  if (event.button !== 0) return
+  // One finger at a time: a second one on the same knob changes nothing
+  if (pointerId !== null || event.button !== 0) return
 
   const knob = event.currentTarget as HTMLElement
 
@@ -116,6 +116,7 @@ function startDrag(event: PointerEvent): void {
   dragging.value = true
 
   knob.setPointerCapture(pointerId)
+  emit('grab')
 }
 
 function moveDrag(event: PointerEvent): void {
@@ -162,13 +163,20 @@ function finishDrag(event: PointerEvent): void {
 }
 
 function cancelDrag(event: PointerEvent): void {
-  if (event.pointerId !== pointerId) return
+  if (event.pointerId === pointerId) cancelInteraction()
+}
 
+function cancelInteraction(): void {
   emitValue.cancel()
   lastTap = null
   resetInteraction()
   previewValue.value = props.modelValue
 }
+
+// Off screen, the browser may never report that the finger lifted, and a held knob ignores others
+useEventListener(document, 'visibilitychange', () => {
+  if (document.visibilityState === 'hidden') cancelInteraction()
+})
 
 /** A double tap is done in our own code: the browser sends no `dblclick` for touch. */
 function registerTap(): void {

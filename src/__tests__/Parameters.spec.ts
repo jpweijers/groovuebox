@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BAR_COUNT } from '@/audio/waveform.ts'
@@ -10,6 +10,7 @@ import {
   installFakeWebAudio,
 } from './fakeWebAudio'
 import { installFakeTickWorker } from './fakeWorker'
+import { tap } from './tap'
 
 // Passes through, but lets tests count the runs
 vi.mock('@/audio/waveform.ts', async (importOriginal) => {
@@ -106,7 +107,7 @@ async function openPage(page: string) {
 
   const wrapper = mount(Parameters)
   const button = wrapper.findAll('button').find((candidate) => candidate.text().trim() === page)!
-  await button.trigger('click')
+  await tap(button.element)
 
   const row = wrapper
     .findAll('.encoder-row')
@@ -114,6 +115,32 @@ async function openPage(page: string) {
   const knobs = row.findAllComponents(HardwareEncoder)
 
   return { wrapper, settings, knobs, snapshot: () => JSON.parse(JSON.stringify(settings)) }
+}
+
+/** Turns a knob to `value`, with the start of the gesture that goes before it. */
+function turn(knob: VueWrapper, value: number): void {
+  knob.vm.$emit('grab')
+  knob.vm.$emit('update:modelValue', value)
+}
+
+/** The PAN knob, to turn with real pointer events, with a value for T01 (selected) and T05. */
+async function openPanKnob(panT01: number, panT05: number) {
+  const { useGroovebox } = await import('@/composables/useGroovebox.ts')
+  const { state, selectTrack, resetAllTracks } = useGroovebox()
+  const { knobs } = await openPage('Mix')
+  state.value.tracks[0]!.pan = panT01
+  state.value.tracks[4]!.pan = panT05
+  await nextTick()
+
+  const knob = knobs[1]!.get('.knob').element as HTMLElement
+  // jsdom has no pointer capture
+  knob.setPointerCapture = vi.fn()
+  knob.hasPointerCapture = vi.fn(() => false)
+  const send = (type: string, clientY = 0) =>
+    knob.dispatchEvent(new PointerEvent(type, { pointerId: 1, button: 0, clientY }))
+  const pan = (track: number) => state.value.tracks[track]!.pan
+
+  return { pan, selectTrack, resetAllTracks, send }
 }
 
 async function openWaveformDisplay() {
@@ -152,9 +179,56 @@ describe('Parameters', () => {
     const before = snapshot()
 
     expect(knobs[index]!.props('modelValue')).toBe(saved)
-    knobs[index]!.vm.$emit('update:modelValue', next)
+    turn(knobs[index]!, next)
 
     expect(snapshot()).toEqual({ ...before, [setting]: next })
+  })
+
+  it('keeps a held knob on the track where it was grabbed', async () => {
+    const { pan, selectTrack, send } = await openPanKnob(0, -0.5)
+
+    // A quarter of the full drag of 125 px is a quarter of the range from -1 to 1
+    send('pointerdown', 125)
+    selectTrack(4)
+    await nextTick()
+    send('pointermove', 93.75)
+    send('pointerup', 93.75)
+    expect([pan(0), pan(4)]).toEqual([0.5, -0.5])
+    await nextTick()
+
+    // The next drag starts from the value of the selected track
+    send('pointerdown', 125)
+    send('pointermove', 93.75)
+    send('pointerup', 93.75)
+    expect([pan(0), pan(4)]).toEqual([0.5, 0])
+  })
+
+  it('keeps a held knob on its track after Clear All', async () => {
+    const { pan, selectTrack, resetAllTracks, send } = await openPanKnob(0.3, 0)
+    selectTrack(4)
+    await nextTick()
+
+    send('pointerdown', 125)
+    resetAllTracks()
+    await nextTick()
+    send('pointermove', 93.75)
+    send('pointerup', 93.75)
+
+    // Clear All selects T01 again
+    expect([pan(0), pan(4)]).toEqual([0, 0.5])
+  })
+
+  it('resets the track where the second tap of a double tap started', async () => {
+    const { pan, selectTrack, send } = await openPanKnob(0.3, -0.5)
+
+    send('pointerdown')
+    send('pointerup')
+    send('pointerdown')
+    selectTrack(4)
+    await nextTick()
+    send('pointerup')
+
+    expect([pan(0), pan(4)]).toEqual([0, -0.5])
   })
 
   it.each([
@@ -172,7 +246,7 @@ describe('Parameters', () => {
     const chosen = []
 
     for (let value = knob.props('min')!; value <= knob.props('max')!; value++) {
-      knob.vm.$emit('update:modelValue', value)
+      turn(knob, value)
       chosen.push(settings[setting])
     }
 
@@ -210,7 +284,7 @@ describe('Parameters', () => {
     async ({ page, index, value, shown }) => {
       const { wrapper, knobs } = await openPage(page)
 
-      knobs[index]!.vm.$emit('update:modelValue', value)
+      turn(knobs[index]!, value)
       await nextTick()
 
       expect(wrapper.findAll('.display__params span')[index]!.text()).toBe(shown)
@@ -359,7 +433,7 @@ describe('Parameters', () => {
       const before = points()
       expect(before).toBeTruthy()
 
-      knobs[index]!.vm.$emit('update:modelValue', value)
+      turn(knobs[index]!, value)
       await nextTick()
 
       expect(settings[setting]).toBe(value)
@@ -467,7 +541,7 @@ describe('Parameters', () => {
     it('shows the levels around the middle and the reduction from the top', async () => {
       const { knobs, heights, play } = await openMix()
       // Without make-up gain, all of the difference between before and after is reduction
-      knobs[3]!.vm.$emit('update:modelValue', 0)
+      turn(knobs[3]!, 0)
       await play(0.8, 0.4)
 
       expect(Math.min(...heights('.before'))).toBeCloseTo(10)
@@ -939,10 +1013,7 @@ describe('Parameters', () => {
     it('finishes the sweep after a visit to the COMP page', async () => {
       const { wrapper, start, dimmed, run } = await openHit()
       const open = (page: string) =>
-        wrapper
-          .findAll('button')
-          .find((button) => button.text() === page)!
-          .trigger('click')
+        tap(wrapper.findAll('button').find((button) => button.text() === page)!.element)
 
       start()
       await nextTick()
