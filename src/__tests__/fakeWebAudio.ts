@@ -183,6 +183,7 @@ export class FakeAudioContext {
   }
 
   currentTime = 0
+  outputLatency = 0
   state = 'running'
   readonly sampleRate: number = 100
   readonly destination = new FakeNode('destination')

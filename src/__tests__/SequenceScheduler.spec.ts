@@ -16,6 +16,7 @@ let onStep: ReturnType<typeof vi.fn<(step: number) => void>>
 let onHit: ReturnType<typeof vi.fn<(hit: ScheduledHit) => void>>
 let filling: boolean
 let repeating: boolean
+let latency: number
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -23,9 +24,11 @@ beforeEach(() => {
   hits = []
   filling = false
   repeating = false
+  latency = 0
   onStep = vi.fn<(step: number) => void>()
   onHit = vi.fn<(hit: ScheduledHit) => void>()
   vi.spyOn(audioEngine, 'currentTime', 'get').mockImplementation(() => now)
+  vi.spyOn(audioEngine, 'outputLatency', 'get').mockImplementation(() => latency)
   vi.spyOn(audioEngine, 'playSample').mockImplementation(({ time }) => {
     hits.push({ requestedAt: now, time })
   })
@@ -494,5 +497,91 @@ describe('SequenceScheduler tape', () => {
     // The first beat is due at 0.1 s, its hit at 0.05 s
     expect(times[0]).toBeCloseTo(0.05)
     expect(times[1]).toBeCloseTo(0.05 + 4 * STEP)
+  })
+})
+
+describe('SequenceScheduler with output latency', () => {
+  /** When each callback ran, on the audio clock in milliseconds. */
+  let shown: { step: number[]; hit: number[]; tempo: number[] }
+  let tempo: number
+
+  const clock = () => Math.round(now * 1000)
+
+  function start() {
+    shown = { step: [], hit: [], tempo: [] }
+    tempo = TEMPO
+    const kick = track('kick', [0, 4, 8])
+    scheduler = new SequenceScheduler({
+      getTempo: () => tempo,
+      getPresetTempo: () => TEMPO,
+      isFilling: () => filling,
+      isRepeating: () => repeating,
+      getTracks: () => [kick],
+      onStep: () => shown.step.push(clock()),
+      onHit: () => shown.hit.push(clock()),
+      onTempo: () => shown.tempo.push(clock()),
+      ticker: createIntervalTicker(SCHEDULER_INTERVAL_MS),
+    })
+    scheduler.start()
+  }
+
+  /** Moves the clock a millisecond at a time, to see exactly when a callback runs. */
+  function run(milliseconds: number) {
+    for (let elapsed = 0; elapsed < milliseconds; elapsed++) {
+      now = (clock() + 1) / 1000
+      vi.advanceTimersByTime(1)
+    }
+  }
+
+  function record(outputLatency: number) {
+    now = 0
+    hits = []
+    latency = outputLatency
+    start()
+    run(100)
+    tempo = 100
+    run(900)
+    scheduler.stop()
+    // Without the step 0 that `stop` shows
+    shown.step.pop()
+    return { ...shown, sent: hits.map((hit) => hit.time) }
+  }
+
+  it('shows steps, hits and tempo changes later, and plays at the same times', () => {
+    const without = record(0)
+    const delayed = record(0.2)
+
+    for (const callback of ['step', 'hit', 'tempo'] as const) {
+      const later = without[callback].map((time) => time + 200).filter((time) => time <= 1000)
+      expect(later.length).toBeGreaterThan(0)
+      expect(delayed[callback]).toHaveLength(later.length)
+      // Timers drop fractions of a millisecond
+      for (const [i, time] of later.entries()) {
+        expect(Math.abs(delayed[callback][i]! - time)).toBeLessThanOrEqual(1)
+      }
+    }
+    expect(delayed.sent).toEqual(without.sent)
+  })
+
+  it('applies a changed latency to the steps scheduled after it', () => {
+    start()
+    // Step 0 at 50 ms is scheduled, step 1 at 175 ms is not yet
+    run(50)
+    latency = 0.2
+    run(500)
+
+    expect(shown.step.slice(0, 3)).toEqual([50, 375, 500])
+  })
+
+  it('drops the waiting callbacks on stop', () => {
+    latency = 1
+    start()
+    run(500)
+
+    scheduler.stop()
+    run(2000)
+
+    // Only the step 0 that `stop` shows
+    expect(shown).toEqual({ step: [500], hit: [], tempo: [] })
   })
 })

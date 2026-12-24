@@ -145,6 +145,53 @@ describe('useMixWave', () => {
     expect(columns.value.every(({ before, after }) => before === 0 && after === 0)).toBe(true)
   })
 
+  it('shows the mix only after the output latency', async () => {
+    const { columns, play, run } = await openWave({ isPlaying: true })
+    FakeAudioContext.current.outputLatency = 0.3
+    play(0.5)
+
+    await run(280)
+    expect(columns.value).toEqual([])
+
+    await run(220)
+    expect(columns.value.length).toBeGreaterThan(10)
+    expect(columns.value.length).toBeLessThanOrEqual(20)
+    expect(columns.value.every(({ before }) => before === 0.5)).toBe(true)
+  })
+
+  it('follows a changed latency on the next measurement', async () => {
+    const { columns, play, run } = await openWave({ isPlaying: true })
+    play(0.5)
+    await run(1000)
+    const before = columns.value.length
+
+    FakeAudioContext.current.outputLatency = 0.3
+    await run(40)
+    // 30 are held back, while up to 6 new ones came in
+    expect(columns.value.length).toBeLessThanOrEqual(before - 24)
+
+    FakeAudioContext.current.outputLatency = 0
+    await run(40)
+    expect(columns.value.length).toBeGreaterThan(before)
+  })
+
+  it('keeps running after stop until the columns held back are silent too', async () => {
+    const { inputs, columns, play, run, isRunning } = await openWave({ isPlaying: true })
+    FakeAudioContext.current.outputLatency = 1
+    play(0.5)
+    await run(500)
+
+    inputs.isPlaying = false
+    play(0)
+    await run(2800)
+    expect(await isRunning()).toBe(true)
+
+    await run(300)
+    expect(await isRunning()).toBe(false)
+    expect(columns.value).toHaveLength(COLUMN_COUNT)
+    expect(columns.value.every(({ before, after }) => before === 0 && after === 0)).toBe(true)
+  })
+
   it('keeps running through silence while playing', async () => {
     const { run, isRunning } = await openWave({ isPlaying: true })
 

@@ -1,10 +1,13 @@
 import type { MixSamples } from '@/audio/AudioEngine.ts'
 import { toDb, toLinear } from '@/audio/compression.ts'
 
-/** How many columns the wave has: together 2 seconds. */
+/** How many columns are shown: together 2 seconds. */
 export const COLUMN_COUNT = 200
 
 const COLUMNS_PER_SECOND = 100
+
+/** 1 second more than is shown: the highest output latency, for the columns that are not heard yet. */
+const KEPT_COLUMNS = COLUMN_COUNT + COLUMNS_PER_SECOND
 
 /** Anything below this is silence: -60 dB. */
 const SILENCE = toLinear(-60)
@@ -20,7 +23,7 @@ export interface MixColumn {
 }
 
 export interface MixWave {
-  /** From old to new, at most `COLUMN_COUNT`. */
+  /** From old to new, at most `KEPT_COLUMNS`. The newest may not be heard yet: see `heardColumns`. */
   columns: readonly MixColumn[]
   /** The number of the next column, counted from audio time 0. Null before the first measurement. */
   next: number | null
@@ -46,7 +49,7 @@ export function addMix(wave: MixWave, mix: MixSamples, makeupDb: number): MixWav
   if (next <= first) return { ...wave, next: first }
 
   const added: MixColumn[] = []
-  for (let column = Math.max(first, next - COLUMN_COUNT); column < next; column++) {
+  for (let column = Math.max(first, next - KEPT_COLUMNS); column < next; column++) {
     const from = Math.max(0, Math.ceil(column * columnSamples) - start)
     const to = Math.ceil((column + 1) * columnSamples) - start
     added.push(
@@ -54,15 +57,27 @@ export function addMix(wave: MixWave, mix: MixSamples, makeupDb: number): MixWav
     )
   }
 
-  return { columns: [...wave.columns, ...added].slice(-COLUMN_COUNT), next }
+  return { columns: [...wave.columns, ...added].slice(-KEPT_COLUMNS), next }
 }
 
-/** Whether the full 2 seconds hold no sound. */
-export function isSilent({ columns }: MixWave): boolean {
+/** The columns to show: the last 2 seconds that are heard, at an output latency of at most 1 second. */
+export function heardColumns({ columns }: MixWave, latency: number): MixWave['columns'] {
+  const end = Math.max(0, columns.length - heldBack(latency))
+  return columns.slice(Math.max(0, end - COLUMN_COUNT), end)
+}
+
+/** Whether the full 2 seconds that are shown hold no sound, and neither do the columns held back. */
+export function isSilent({ columns }: MixWave, latency: number): boolean {
+  const count = COLUMN_COUNT + heldBack(latency)
   return (
-    columns.length === COLUMN_COUNT &&
-    columns.every(({ before, after }) => before < SILENCE && after < SILENCE)
+    columns.length >= count &&
+    columns.slice(-count).every(({ before, after }) => before < SILENCE && after < SILENCE)
   )
+}
+
+/** How many of the newest columns are not heard yet, or only partly. */
+function heldBack(latency: number): number {
+  return Math.ceil(latency * COLUMNS_PER_SECOND)
 }
 
 /** How deep the reduction line can go: the bottom of the picture. */

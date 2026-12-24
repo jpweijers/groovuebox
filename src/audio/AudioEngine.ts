@@ -116,6 +116,15 @@ class AudioEngine {
     return this.output?.context.state === 'running'
   }
 
+  /**
+   * How long after `currentTime` a sound is heard, in seconds, mostly Bluetooth. 0 before the first
+   * `start`, as it creates no `AudioContext`, and when the browser doesn't report it. At most 1, so
+   * that a wrong value can't freeze the displays.
+   */
+  get outputLatency(): number {
+    return Math.min(this.output?.context.outputLatency ?? 0, 1)
+  }
+
   /** Gets ready to play. Returns false if `stop` was called before it was ready. */
   async start(): Promise<boolean> {
     const attempt = ++this.startAttempt

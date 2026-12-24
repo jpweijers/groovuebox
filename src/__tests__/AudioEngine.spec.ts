@@ -372,6 +372,46 @@ describe('measuring the mix', () => {
   })
 })
 
+describe('the output latency', () => {
+  async function started() {
+    const engine = await openEngine()
+    await engine.start()
+    return { engine, context: FakeAudioContext.current }
+  }
+
+  it('is 0 before the first start, and creates no AudioContext', async () => {
+    const engine = await openEngine()
+
+    expect(engine.outputLatency).toBe(0)
+    expect(FakeAudioContext.instances).toHaveLength(0)
+  })
+
+  it('is what the browser reports at the moment it is asked', async () => {
+    const { engine, context } = await started()
+
+    context.outputLatency = 0.25
+    expect(engine.outputLatency).toBe(0.25)
+    context.outputLatency = 0.03
+    expect(engine.outputLatency).toBe(0.03)
+  })
+
+  it('is 0 when the browser does not report it', async () => {
+    const { engine, context } = await started()
+
+    Reflect.deleteProperty(context, 'outputLatency')
+
+    expect(engine.outputLatency).toBe(0)
+  })
+
+  it('is at most 1 second', async () => {
+    const { engine, context } = await started()
+
+    context.outputLatency = 30
+
+    expect(engine.outputLatency).toBe(1)
+  })
+})
+
 describe('the DJ filter', () => {
   const SETTLE_MS = GLIDE_SETTLE_SECONDS * 1000
 

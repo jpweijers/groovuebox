@@ -3,6 +3,7 @@ import {
   COLUMN_COUNT,
   EMPTY_MIX_WAVE,
   addMix,
+  heardColumns,
   toMixPoints,
   type MixColumn,
   type MixWave,
@@ -94,22 +95,66 @@ describe('the columns', () => {
     expect(columns.slice(30).every(({ before }) => before === 0.5)).toBe(true)
   })
 
-  it('are never more than 200, and the newest stay', () => {
-    let wave: MixWave = EMPTY_MIX_WAVE
-    for (let i = 1; i <= 25; i++) wave = addMix(wave, steady(i / 100, i / 100, i / 10), 0)
+  it('are kept for 3 seconds, and the newest stay', () => {
+    const { columns } = measured(35)
 
-    expect(COLUMN_COUNT).toBe(200)
-    expect(wave.columns).toHaveLength(200)
-    expect(wave.columns[0]!.before).toBeCloseTo(0.06)
-    expect(wave.columns[199]!.before).toBeCloseTo(0.25)
+    expect(columns).toHaveLength(300)
+    expect(columns[0]!.before).toBeCloseTo(0.06)
+    expect(columns[299]!.before).toBeCloseTo(0.35)
   })
 
-  it('are never more than 200 after a long time without measuring', () => {
+  it('are never more than 3 seconds after a long time without measuring', () => {
     const first = addMix(EMPTY_MIX_WAVE, steady(0.5, 0.5, 1), 0)
     const { columns } = addMix(first, steady(0.5, 0.5, 3600), 0)
 
-    expect(columns).toHaveLength(200)
+    expect(columns).toHaveLength(300)
     expect(columns.filter(({ before }) => before > 0)).toHaveLength(10)
+  })
+})
+
+/** Measures every 0.1 s, each time 0.01 louder, so that a level tells when it was measured. */
+function measured(count: number): MixWave {
+  let wave: MixWave = EMPTY_MIX_WAVE
+  for (let i = 1; i <= count; i++) wave = addMix(wave, steady(i / 100, i / 100, i / 10), 0)
+  return wave
+}
+
+describe('the heard columns', () => {
+  it('are the newest 2 seconds without latency', () => {
+    const wave = measured(35)
+
+    expect(COLUMN_COUNT).toBe(200)
+    expect(heardColumns(wave, 0)).toEqual(wave.columns.slice(-200))
+  })
+
+  it('are all there are without latency in the first 2 seconds', () => {
+    const wave = measured(5)
+
+    expect(wave.columns).toHaveLength(50)
+    expect(heardColumns(wave, 0)).toEqual(wave.columns)
+  })
+
+  it('leave out what is not heard yet', () => {
+    const wave = measured(35)
+
+    expect(heardColumns(wave, 0.3)).toEqual(wave.columns.slice(-230, -30))
+  })
+
+  it('leave out a column that is only partly heard', () => {
+    const wave = measured(35)
+
+    expect(heardColumns(wave, 0.005)).toEqual(wave.columns.slice(-201, -1))
+  })
+
+  it('are still 2 seconds at a latency of 1 second', () => {
+    const wave = measured(35)
+
+    expect(heardColumns(wave, 1)).toEqual(wave.columns.slice(0, 200))
+    expect(heardColumns(wave, 1)).toHaveLength(200)
+  })
+
+  it.each([0.5, 0.7, 1])('are none until the latency of %d s has passed', (latency) => {
+    expect(heardColumns(measured(5), latency)).toEqual([])
   })
 })
 

@@ -221,9 +221,13 @@ export class SequenceScheduler {
     return barsSince > 0 && barsSince < track.bars
   }
 
-  /** Runs `show` when `time` on the audio clock is heard, unless playback stops first. */
+  /**
+   * Runs `show` when `time` on the audio clock is heard, unless playback stops first. That is the
+   * output latency later, as it is now.
+   */
   private scheduleVisual(time: number, show: () => void): void {
-    const delay = Math.max(0, (time - audioEngine.currentTime) * 1000)
+    const untilHeard = time - audioEngine.currentTime + audioEngine.outputLatency
+    const delay = Math.max(0, untilHeard * 1000)
 
     const timer = setTimeout(() => {
       this.visualTimers.delete(timer)
