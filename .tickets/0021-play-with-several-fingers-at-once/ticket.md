@@ -3,7 +3,7 @@ id: 21
 title: Play with several fingers at once
 status: spec'd
 created: 2026-12-18
-updated: 2026-12-18
+updated: 2026-12-24
 ---
 Follow-up to the one-finger touch ticket. Around a tablet, several people play at the same time: one person turns a knob while another taps steps, or one hand holds a track button while the other turns a knob.
 
