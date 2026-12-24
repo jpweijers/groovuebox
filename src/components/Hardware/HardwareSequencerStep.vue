@@ -8,6 +8,8 @@ const props = defineProps<{
   velocity: number
   current: boolean
   stepNumber: number
+  /** For a small screen: as high as `--step-height`, and without its number. */
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -118,7 +120,7 @@ function resetInteraction(): void {
 </script>
 
 <template>
-  <div class="step-wrap">
+  <div class="step-wrap" :class="{ compact }">
     <span class="led" :class="{ on: active }" />
     <HardwareButton
       class="step"
@@ -132,7 +134,7 @@ function resetInteraction(): void {
       <span :class="{ current: current }" />
       <span class="velocity" />
     </HardwareButton>
-    <span class="step-number">{{ formattedStepNumber }}</span>
+    <span v-if="!compact" class="step-number">{{ formattedStepNumber }}</span>
   </div>
 </template>
 
@@ -205,5 +207,15 @@ function resetInteraction(): void {
     color-mix(in srgb, var(--light-amber) 33%, transparent)
   );
   box-shadow: 0 0 12px color-mix(in srgb, var(--light-amber) 18%, transparent);
+}
+
+.compact {
+  gap: 4px;
+}
+
+.compact .step {
+  min-height: 0;
+  height: var(--step-height, 48px);
+  aspect-ratio: auto;
 }
 </style>

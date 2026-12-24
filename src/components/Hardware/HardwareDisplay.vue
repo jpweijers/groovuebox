@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
+import HardwareWave from '@/components/Hardware/HardwareWave.vue'
 
-defineProps<{
+const { held = [] } = defineProps<{
   track: string
   trackName: string
   wave: number[]
@@ -16,6 +17,10 @@ defineProps<{
   mix?: { before: string; after: string; reduction: string }
   bpm: number
   params: { name: string; value: number | string }[]
+  /** For a small screen: fills the height it gets, and shows the values of held knobs large. */
+  compact?: boolean
+  /** The places in `params`, from 0, of the knobs with a finger on them. */
+  held?: number[]
 }>()
 
 /** The points for an SVG of 100 by 100, where y runs down. */
@@ -30,7 +35,7 @@ function formatTrackNumber(track: string) {
 </script>
 
 <template>
-  <HardwareLCD>
+  <HardwareLCD :class="{ compact }">
     <div class="display">
       <div class="display__top">
         <span class="display__track"
@@ -67,19 +72,15 @@ function formatTrackNumber(track: string) {
             :points="mix.reduction"
           />
         </svg>
-        <template v-if="!curve && !mix">
-          <i
-            v-for="(bar, index) in wave"
-            :style="`height: ${bar}%`"
-            :class="{ dim: index >= lit }"
-            :key="index"
-          ></i>
-        </template>
+        <HardwareWave v-if="!curve && !mix" :bars="wave" :lit="lit" />
       </div>
 
       <div class="display__params">
         <span v-for="slot in 4" :key="slot">
-          {{ params[slot - 1]?.name }}<b>{{ params[slot - 1]?.value }}</b>
+          {{ params[slot - 1]?.name
+          }}<b :class="{ large: compact && held.includes(slot - 1) }">{{
+            params[slot - 1]?.value
+          }}</b>
         </span>
       </div>
     </div>
@@ -132,14 +133,6 @@ function formatTrackNumber(track: string) {
   border-block: 1px solid color-mix(in srgb, var(--lcd-ink) 18%, transparent);
 }
 
-.wave i {
-  flex: 1;
-  min-width: 0;
-  background: currentColor;
-  opacity: 0.82;
-}
-
-.wave i.dim,
 .wave .diagonal,
 .wave .before {
   opacity: 0.25;
@@ -206,5 +199,51 @@ function formatTrackNumber(track: string) {
 .display__params b {
   display: block;
   font-size: 11px;
+}
+
+/* Two classes: stronger than the padding of the LCD itself */
+.display.compact {
+  min-height: 0;
+  padding-block: 8px 6px;
+}
+
+.compact .display {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.compact .wave {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  margin: 7px 0 4px;
+}
+
+.compact .wave .square {
+  width: auto;
+  height: 100%;
+  aspect-ratio: 1;
+}
+
+.compact .display__params span {
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+/* Only as wide as its text: two large values next to each other don't cover one another */
+.compact .display__params b {
+  width: fit-content;
+  margin-inline: auto;
+  font-size: 14px;
+  transform-origin: bottom;
+}
+
+/* Above the finger. A transform: the display doesn't lay out again */
+.compact .display__params .large {
+  position: relative;
+  z-index: 1;
+  background: var(--lcd-face);
+  transform: scale(2);
 }
 </style>

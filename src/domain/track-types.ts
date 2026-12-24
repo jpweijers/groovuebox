@@ -17,10 +17,15 @@ export const TRACK_TYPES = [
 
 export type TrackType = (typeof TRACK_TYPES)[number]['type']
 
-export function trackTypeLabel(type: TrackType): string {
+function trackTypeLabel(type: TrackType): string {
   return TRACK_TYPES.find((entry) => entry.type === type)!.label
 }
 
 export function followsTempo(type: TrackType): boolean {
   return TRACK_TYPES.find((entry) => entry.type === type)!.followsTempo
+}
+
+/** What a track plays, for on a display: the file name of its sample, or its type without one. */
+export function sampleName({ sampleUrl, type }: { sampleUrl: string; type: TrackType }): string {
+  return sampleUrl.split('/').pop() || trackTypeLabel(type)
 }

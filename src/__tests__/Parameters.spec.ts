@@ -580,6 +580,95 @@ describe('Parameters', () => {
     })
   })
 
+  describe('values of held knobs', () => {
+    /** The page Sound I, and which of its 4 values are large. */
+    async function openSoundPage(props: { compact?: boolean }) {
+      const { wrapper, knobs } = await openPage('Sound I')
+      await wrapper.setProps(props)
+      const large = () =>
+        wrapper
+          .findAll('.display__params b')
+          .flatMap((value, index) => (value.classes('large') ? [index] : []))
+      return { wrapper, knobs, large }
+    }
+
+    it('are large when compact, each until its own finger lifts', async () => {
+      const { knobs, large } = await openSoundPage({ compact: true })
+      expect(large()).toEqual([])
+
+      knobs[0]!.vm.$emit('grab')
+      knobs[2]!.vm.$emit('grab')
+      await nextTick()
+      expect(large()).toEqual([0, 2])
+
+      knobs[0]!.vm.$emit('release')
+      await nextTick()
+      expect(large()).toEqual([2])
+
+      knobs[2]!.vm.$emit('release')
+      await nextTick()
+      expect(large()).toEqual([])
+    })
+
+    it('are not large on another page than that of the held knob', async () => {
+      const { wrapper, knobs, large } = await openSoundPage({ compact: true })
+
+      knobs[0]!.vm.$emit('grab')
+      const mix = wrapper.findAll('button').find((button) => button.text() === 'Mix')!
+      await tap(mix.element)
+
+      expect(large()).toEqual([])
+    })
+
+    it('stay the same size when not compact', async () => {
+      const { knobs, large } = await openSoundPage({})
+
+      knobs[0]!.vm.$emit('grab')
+      await nextTick()
+
+      expect(large()).toEqual([])
+    })
+  })
+
+  describe('while not visible', () => {
+    it('computes no waveform, and has the bars back once visible', async () => {
+      const { computeWaveform } = await import('@/audio/waveform.ts')
+      const { wrapper, groovebox, bars } = await openWaveformDisplay()
+      expect(bars()).toHaveLength(BAR_COUNT)
+
+      await wrapper.setProps({ visible: false })
+      vi.mocked(computeWaveform).mockClear()
+      groovebox.state.value.tracks[0]!.volume = 0.3
+      groovebox.selectTrack(1)
+      await flushPromises()
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      expect(computeWaveform).not.toHaveBeenCalled()
+      expect(bars()).toEqual([])
+
+      await wrapper.setProps({ visible: true })
+      await flushPromises()
+      expect(bars()).toHaveLength(BAR_COUNT)
+    })
+
+    it('does not measure the mix, and does so again once visible', async () => {
+      const { wrapper } = await openPage('COMP')
+      const { audioEngine } = await import('@/audio/AudioEngine.ts')
+      const { useGroovebox } = await import('@/composables/useGroovebox.ts')
+      await useGroovebox().play()
+      const readMix = vi.spyOn(audioEngine, 'readMix')
+      const wait = () => new Promise((resolve) => setTimeout(resolve, 100))
+
+      await wrapper.setProps({ visible: false })
+      readMix.mockClear()
+      await wait()
+      expect(readMix).not.toHaveBeenCalled()
+
+      await wrapper.setProps({ visible: true })
+      await wait()
+      expect(readMix).toHaveBeenCalled()
+    })
+  })
+
   describe('recomputing', () => {
     it('does not recompute while steps advance', async () => {
       const { groovebox } = await openWaveformDisplay()

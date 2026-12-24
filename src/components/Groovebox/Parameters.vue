@@ -5,10 +5,10 @@ import HardwareDisplay from '@/components/Hardware/HardwareDisplay.vue'
 import { useGroovebox } from '@/composables/useGroovebox.ts'
 import { useMixWave } from '@/composables/useMixWave.ts'
 import { useWaveform } from '@/composables/useWaveform.ts'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowReactive } from 'vue'
 import HardwareEncoder from '@/components/Hardware/HardwareEncoder.vue'
 import HardwareButton from '@/components/Hardware/HardwareButton.vue'
-import { trackTypeLabel } from '@/domain/track-types.ts'
+import { sampleName } from '@/domain/track-types.ts'
 import {
   COMPRESSION_PARAMETERS,
   MASTER_PARAMETERS,
@@ -32,6 +32,13 @@ interface Page {
   global?: boolean
   knobs: Knob[]
 }
+
+const { visible = true, compact } = defineProps<{
+  /** Whether the display can be seen: hidden, it does no work. */
+  visible?: boolean
+  /** For a small screen: fills the height it gets, with the pages in one row. */
+  compact?: boolean
+}>()
 
 const KNOBS_PER_PAGE = 4
 
@@ -65,6 +72,18 @@ const page = computed(() => pages.value.find(({ name }) => name === pageName.val
  * stays on that track. Not its id, because Clear All gives every track a new one.
  */
 const grabbedTracks = new Map<SoundParameter, number>()
+
+/** The knobs with a finger on them. */
+const heldKnobs = shallowReactive(new Set<SoundParameter>())
+
+const heldSlots = computed(() =>
+  page.value.knobs.flatMap(({ parameter }, index) => (heldKnobs.has(parameter) ? [index] : [])),
+)
+
+function grab({ parameter }: Knob): void {
+  grabbedTracks.set(parameter, state.value.selectedTrack)
+  heldKnobs.add(parameter)
+}
 
 function trackKnobs(...names: TrackParameterName[]): Knob[] {
   return names.map((name) => ({
@@ -136,12 +155,11 @@ const trackNumber = computed(() =>
 const trackName = computed(() => {
   if (page.value.global) return 'Global'
 
-  const { sampleUrl, type } = selectedTrack.value
-  return sampleUrl.split('/').pop() || trackTypeLabel(type)
+  return sampleName(selectedTrack.value)
 })
 
 const { bars: wave, lit } = useWaveform(
-  () => (page.value.global ? null : selectedTrack.value),
+  () => (visible && !page.value.global ? selectedTrack.value : null),
   () => state.value.currentHits[selectedTrack.value.id],
 )
 
@@ -153,7 +171,7 @@ const curve = computed(() => {
 })
 
 const { columns } = useMixWave(
-  () => page.value.global ?? false,
+  () => visible && (page.value.global ?? false),
   () => state.value.isPlaying,
   () => state.value.compression,
 )
@@ -161,7 +179,7 @@ const mix = computed(() => (page.value.global ? toMixPoints(columns.value) : und
 </script>
 
 <template>
-  <div class="parameters">
+  <div class="parameters" :class="{ compact }">
     <HardwareDisplay
       :track="trackNumber"
       :trackName="trackName"
@@ -171,6 +189,8 @@ const mix = computed(() => (page.value.global ? toMixPoints(columns.value) : und
       :mix="mix"
       :bpm="state.tempo"
       :params="params"
+      :compact="compact"
+      :held="heldSlots"
     />
 
     <div
@@ -183,7 +203,8 @@ const mix = computed(() => (page.value.global ? toMixPoints(columns.value) : und
         v-for="knob in knobs"
         :key="knob.parameter.label"
         v-bind="encoderProps(knob)"
-        @grab="grabbedTracks.set(knob.parameter, state.selectedTrack)"
+        @grab="grab(knob)"
+        @release="heldKnobs.delete(knob.parameter)"
         @update:model-value="(value) => turn(knob, value)"
       />
       <HardwareEncoder
@@ -224,5 +245,32 @@ const mix = computed(() => (page.value.global ? toMixPoints(columns.value) : und
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
+}
+
+.parameters.compact {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: var(--compact-gap, 8px);
+}
+
+/* A knob is 66px high */
+.compact .encoder-row > * {
+  height: calc(66px * var(--knob-scale, 1));
+  transform: scale(var(--knob-scale, 1));
+  transform-origin: top;
+}
+
+.compact .pages {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-auto-rows: var(--page-height, 44px);
+  gap: 6px;
+  /* Room for the depth of the buttons */
+  margin-bottom: 4px;
+}
+
+.compact .pages > * {
+  min-height: 0;
+  padding: 0 2px;
 }
 </style>

@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
 }
 
 .hardware-button {
-  min-height: 42px;
+  min-height: var(--button-min-height, 42px);
   border: 0;
   border-radius: var(--radius-control);
   background:

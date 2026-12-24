@@ -364,3 +364,130 @@ describe('HardwareEncoder drag', () => {
     expect(knob.releasePointerCapture).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('HardwareEncoder release', () => {
+  it.each([
+    ['a drag', (knob: HTMLElement) => drag(knob)],
+    ['a tap', (knob: HTMLElement) => tap(knob)],
+    [
+      'a pointercancel',
+      (knob: HTMLElement) => {
+        pointer(knob, 'pointerdown', 10, 100)
+        pointer(knob, 'pointercancel', 10, 100)
+      },
+    ],
+    [
+      'the page being hidden',
+      (knob: HTMLElement) => {
+        pointer(knob, 'pointerdown', 10, 100)
+        changeVisibility('hidden')
+        // The finger lifts after all
+        pointer(knob, 'pointerup', 10, 100)
+      },
+    ],
+  ])('emits release once after %s', (_, gesture) => {
+    const { wrapper, knob } = mountEncoder()
+
+    gesture(knob)
+
+    expect(wrapper.emitted('grab')).toHaveLength(1)
+    expect(wrapper.emitted('release')).toHaveLength(1)
+  })
+
+  it('emits release after the last value', () => {
+    const order: string[] = []
+    const wrapper = mount(HardwareEncoder, {
+      props: {
+        modelValue: 50,
+        defaultValue: 50,
+        'onUpdate:modelValue': (value: number) => order.push(String(value)),
+        onRelease: () => order.push('release'),
+      },
+    })
+    const knob = wrapper.get('.knob').element as HTMLElement
+    Object.assign(knob, { setPointerCapture: vi.fn(), hasPointerCapture: () => false })
+
+    pointer(knob, 'pointerdown', 10, 100)
+    pointer(knob, 'pointermove', 10, 90)
+    pointer(knob, 'pointermove', 10, 75)
+    pointer(knob, 'pointerup', 10, 75)
+
+    expect(order).toEqual(['58', '70', 'release'])
+  })
+
+  it('does not emit release for a second finger, or without a gesture', () => {
+    const { wrapper, knob } = mountEncoder()
+
+    changeVisibility('hidden')
+    pointer(knob, 'pointerup', 10, 100)
+    pointer(knob, 'pointerdown', 10, 100)
+    pointer(knob, 'pointerdown', 10, 100, { pointerId: 2 })
+    pointer(knob, 'pointerup', 10, 100, { pointerId: 2 })
+
+    expect(wrapper.emitted('release')).toBeUndefined()
+  })
+})
+
+describe('HardwareEncoder with something else than a knob', () => {
+  function mountWithSlot() {
+    const wrapper = mount(HardwareEncoder, {
+      props: { modelValue: 50, defaultValue: 50 },
+      slots: { default: '<b class="number">50</b>' },
+    })
+    const target = wrapper.get('.number').element.parentElement!
+    Object.assign(target, {
+      setPointerCapture: vi.fn(),
+      hasPointerCapture: () => false,
+    })
+    const values = () => wrapper.emitted('update:modelValue')?.map(([value]) => value) ?? []
+
+    return { wrapper, target, values }
+  }
+
+  it('shows the slot instead of the drawn knob', () => {
+    const { wrapper } = mountWithSlot()
+
+    expect(wrapper.text()).toBe('50')
+    expect(wrapper.find('.knob').exists()).toBe(false)
+    expect(wrapper.find('i').exists()).toBe(false)
+  })
+
+  it('still turns on a drag and resets on a double tap', () => {
+    const { target, values } = mountWithSlot()
+
+    drag(target)
+    expect(last(values())).toBe(70)
+
+    vi.advanceTimersByTime(1000)
+    tap(target)
+    tap(target)
+    expect(last(values())).toBe(50)
+  })
+})
+
+describe('HardwareEncoder drag direction and distance', () => {
+  function turnTo(props: { horizontal?: boolean; dragDistance?: number }, x: number, y: number) {
+    const { wrapper, knob, values } = mountEncoder()
+    return wrapper.setProps(props).then(() => {
+      pointer(knob, 'pointerdown', 100, 100)
+      pointer(knob, 'pointermove', x, y)
+      return values()
+    })
+  }
+
+  it('goes up to the right and down to the left when horizontal', async () => {
+    expect(await turnTo({ horizontal: true }, 125, 100)).toEqual([70])
+    expect(await turnTo({ horizontal: true }, 75, 100)).toEqual([30])
+  })
+
+  it('ignores the other direction', async () => {
+    expect(await turnTo({ horizontal: true }, 100, 50)).toEqual([])
+    expect(await turnTo({}, 150, 100)).toEqual([])
+  })
+
+  it('takes dragDistance pixels for the full range', async () => {
+    // From 50, the other half of the range is half of the distance
+    expect(await turnTo({ dragDistance: 400 }, 100, 60)).toEqual([60])
+    expect(await turnTo({ horizontal: true, dragDistance: 400 }, 140, 100)).toEqual([60])
+  })
+})

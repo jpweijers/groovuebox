@@ -58,6 +58,34 @@ describe('Sequencer', () => {
     expect(lit()).toEqual(activeSteps(1))
   })
 
+  it('groups the steps by beat, 4 by 4 and in order', async () => {
+    const { groovebox, wrapper, step } = await mountSequencer()
+    const beats = wrapper.findAll('.beat')
+    const isActive = () => groovebox.state.value.tracks[0]!.steps.map(({ active }) => active)
+
+    expect(beats.map((beat) => beat.findAll('.step').length)).toEqual([4, 4, 4, 4])
+    expect(beats[1]!.findAll('.step-number').map((number) => number.text())).toEqual([
+      '05',
+      '06',
+      '07',
+      '08',
+    ])
+
+    const before = isActive()
+    pointer(step(6), 'pointerdown', 100)
+    pointer(step(6), 'pointerup', 100)
+    expect(isActive()).toEqual(before.map((active, index) => (index === 6 ? !active : active)))
+  })
+
+  it('hides the step numbers only when compact', async () => {
+    const { wrapper } = await mountSequencer()
+    expect(wrapper.findAll('.step-number')).toHaveLength(16)
+
+    await wrapper.setProps({ compact: true })
+    expect(wrapper.findAll('.step-number')).toHaveLength(0)
+    expect(wrapper.findAll('.step')).toHaveLength(16)
+  })
+
   it('toggles a step of only the selected track on a tap', async () => {
     const { groovebox, step, lit } = await mountSequencer()
     groovebox.selectTrack(1)

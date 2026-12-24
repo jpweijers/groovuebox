@@ -2,6 +2,7 @@
 import { useTemplateRef } from 'vue'
 import { useFitScale } from '@/composables/useFitScale.ts'
 import FullscreenButton from '@/components/FullscreenButton.vue'
+import HardwareWood from '@/components/Hardware/HardwareWood.vue'
 
 const scene = useTemplateRef<HTMLElement>('scene')
 const device = useTemplateRef<HTMLElement>('device')
@@ -15,7 +16,7 @@ const version = __APP_VERSION__
     <div class="fit" :style="{ width: `${fit.width.value}px`, height: `${fit.height.value}px` }">
       <section ref="device" class="device" :style="{ transform: `scale(${fit.scale.value})` }">
         <div class="top-shell">
-          <div class="wood wood--left" />
+          <HardwareWood class="wood--left" />
           <div class="face">
             <span class="screw screw--tl"></span>
             <span class="screw screw--tr"></span>
@@ -28,7 +29,7 @@ const version = __APP_VERSION__
 
             <slot />
           </div>
-          <div class="wood wood--right" />
+          <HardwareWood class="wood--right" />
         </div>
       </section>
     </div>
@@ -91,18 +92,8 @@ const version = __APP_VERSION__
   position: relative;
   z-index: 2;
   padding: 28px 32px 36px;
-  background:
-    linear-gradient(
-      135deg,
-      rgb(var(--device-face-highlight-rgb) / 0.085) 0%,
-      rgb(var(--device-face-highlight-rgb) / 0.035) 24%,
-      transparent 52%,
-      rgb(0 0 0 / 0.09) 100%
-    ),
-    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.016) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.018) 0 1px, transparent 1px 9px),
-    var(--device-face);
-  background-blend-mode: normal, soft-light, multiply, normal;
+  background: var(--device-face-background);
+  background-blend-mode: var(--device-face-blend);
   box-shadow:
     inset 0 1px rgb(255 255 255 / 0.09),
     inset -1px -2px rgb(0 0 0 / 0.3);
@@ -128,45 +119,12 @@ const version = __APP_VERSION__
   color: var(--device-ink-muted);
 }
 
-.wood {
-  position: relative;
-  z-index: 3;
-  background-size:
-    100% 100%,
-    cover;
-  background:
-    linear-gradient(
-      135deg,
-      rgb(var(--device-face-highlight-rgb) / 0.14) 0%,
-      rgb(var(--device-face-highlight-rgb) / 0.05) 26%,
-      transparent 55%,
-      rgb(0 0 0 / 0.2) 100%
-    ),
-    url('/wood.png');
-  background-blend-mode: soft-light, normal;
-  box-shadow:
-    inset 0 1px rgb(255 255 255 / 0.09),
-    inset -1px 0 rgb(0 0 0 / 0.22),
-    inset 0 0 12px rgb(0 0 0 / 0.1);
-}
-
 .wood--left {
   border-radius: var(--radius-shell) 0 0 var(--radius-shell);
 }
 
 .wood--right {
   border-radius: 0 var(--radius-shell) var(--radius-shell) 0;
-}
-
-.wood::after {
-  content: '';
-  position: absolute;
-  inset: 1px;
-  pointer-events: none;
-  border-radius: inherit;
-  box-shadow:
-    inset 0 1px rgb(255 255 255 / 0.06),
-    inset 0 -1px rgb(0 0 0 / 0.22);
 }
 
 .screw {

@@ -11,23 +11,35 @@ const props = withDefaults(
     step?: number
     defaultValue: number
     mode?: 'log' | 'linear'
+    /** Drag to the right for more, instead of up. */
+    horizontal?: boolean
+    /** How far to drag for the full range, in pixels. */
+    dragDistance?: number
   }>(),
   {
     min: 0,
     max: 100,
     step: 1,
     mode: 'linear',
+    horizontal: false,
+    dragDistance: 125,
   },
 )
+
+defineSlots<{
+  /** Drawn instead of the knob, and turned in the same way. */
+  default?: () => unknown
+}>()
 
 const emit = defineEmits<{
   /** A gesture starts: every value until the next `grab` belongs to it. */
   grab: []
+  /** The gesture has ended: lifted, cancelled or the page was hidden. */
+  release: []
   'update:modelValue': [value: number]
 }>()
 
 const DRAG_THRESHOLD_PX = 4
-const FULL_RANGE_DRAG_PX = 125
 const VALUE_PRECISION = 6
 const DOUBLE_TAP_MAX_MS = 300
 const DOUBLE_TAP_MAX_DISTANCE_PX = 10
@@ -92,12 +104,18 @@ function snapValue(value: number): number {
 
 let pointerId: number | null = null
 const visualRotation = ref(0)
-let lastY = 0
+let startPosition = 0
+let lastPosition = 0
 let startX = 0
 let startY = 0
 let startRatio = 0
 let moved = false
 let lastTap: { time: number; x: number; y: number } | null = null
+
+/** Along the direction of the drag, higher for more. */
+function dragPosition({ clientX, clientY }: PointerEvent): number {
+  return props.horizontal ? clientX : -clientY
+}
 
 function startDrag(event: PointerEvent): void {
   event.preventDefault()
@@ -110,7 +128,7 @@ function startDrag(event: PointerEvent): void {
   pointerId = event.pointerId
   startX = event.clientX
   startY = event.clientY
-  lastY = event.clientY
+  startPosition = lastPosition = dragPosition(event)
   startRatio = valueToRatio(previewValue.value)
   moved = false
   dragging.value = true
@@ -124,20 +142,20 @@ function moveDrag(event: PointerEvent): void {
 
   if (event.pointerId !== pointerId) return
 
-  const distance = startY - event.clientY
+  const position = dragPosition(event)
+  const distance = position - startPosition
 
   if (!moved && Math.abs(distance) < DRAG_THRESHOLD_PX) return
 
   moved = true
 
-  const ratioChange = distance / FULL_RANGE_DRAG_PX
+  const ratioChange = distance / props.dragDistance
   const nextValue = ratioToValue(startRatio + ratioChange)
 
   updateValue(nextValue)
 
-  const deltaY = lastY - event.clientY
-  visualRotation.value += deltaY * 2.5
-  lastY = event.clientY
+  visualRotation.value += (position - lastPosition) * 2.5
+  lastPosition = position
 }
 
 function finishDrag(event: PointerEvent): void {
@@ -195,24 +213,28 @@ function registerTap(): void {
 }
 
 function resetInteraction(): void {
+  const wasHeld = pointerId !== null
+
   pointerId = null
   moved = false
   dragging.value = false
+
+  if (wasHeld) emit('release')
 }
 </script>
 
 <template>
   <label class="encoder">
     <span
-      class="knob"
+      class="grip"
       :style="knobStyle"
-      :class="{ dragging }"
+      :class="{ knob: !$slots.default, dragging, horizontal }"
       @pointerdown="startDrag"
       @pointermove="moveDrag"
       @pointerup="finishDrag"
       @pointercancel="cancelDrag"
       @lostpointercapture="cancelDrag"
-      ><i></i></span
+      ><slot><i></i></slot></span
   ></label>
 </template>
 
@@ -223,12 +245,9 @@ function resetInteraction(): void {
   gap: 10px;
 }
 
-.knob {
-  --knob-angle: 1deg;
-  position: relative;
+.grip {
+  justify-self: stretch;
   display: block;
-  width: 60px;
-  height: 66px;
   cursor: ns-resize;
   /* A finger on a control never scrolls, zooms, selects text or opens the long-press menu */
   touch-action: none;
@@ -237,8 +256,20 @@ function resetInteraction(): void {
   -webkit-touch-callout: none;
 }
 
-.knob.dragging {
+.grip.horizontal {
+  cursor: ew-resize;
+}
+
+.grip.dragging {
   cursor: none;
+}
+
+.knob {
+  --knob-angle: 1deg;
+  position: relative;
+  justify-self: center;
+  width: 60px;
+  height: 66px;
 }
 
 .knob:after {

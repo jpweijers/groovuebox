@@ -417,3 +417,10 @@ function lowpass(signal: Float32Array, count: number, cutoff: number, rate: numb
     y1 = y
   }
 }
+
+/** Half as many bars, each the higher of two, for a display too narrow for all of them. */
+export function halveBars(bars: number[]): number[] {
+  return Array.from({ length: bars.length / 2 }, (_, index) =>
+    Math.max(bars[index * 2]!, bars[index * 2 + 1]!),
+  )
+}

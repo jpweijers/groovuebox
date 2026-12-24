@@ -4,6 +4,7 @@ import {
   computeApproximateWaveform,
   computeWaveform,
   displaySeconds,
+  halveBars,
   hitEnd,
   makeWaveformCopies,
   type WaveformSample,
@@ -29,6 +30,29 @@ const settings = {
   bitDepth: TRACK_PARAMETERS.bitDepth.default,
   sampleRateReduction: TRACK_PARAMETERS.sampleRateReduction.default,
 }
+
+describe('halveBars', () => {
+  it('makes 127 bars of 254, each the higher of its two', () => {
+    // Pairs of 0 and 253, 1 and 252, …: the higher one is the second, and then goes down by one
+    const bars = Array.from({ length: BAR_COUNT }, (_, index) =>
+      index % 2 ? BAR_COUNT - 1 - (index - 1) / 2 : index / 2,
+    )
+
+    const halved = halveBars(bars)
+
+    expect(halved).toHaveLength(127)
+    expect(halved.slice(0, 3)).toEqual([253, 252, 251])
+    expect(halved[126]).toBe(127)
+  })
+
+  it('also takes the first of two when that is the higher', () => {
+    expect(halveBars([5, 1, 2, 3])).toEqual([5, 3])
+  })
+
+  it('leaves no bars as they are', () => {
+    expect(halveBars([])).toEqual([])
+  })
+})
 
 describe('computeWaveform', () => {
   it('gives 254 bars whose height is the highest peak in their slice', () => {

@@ -1,7 +1,7 @@
 ---
 id: 49
 title: A landscape layout of its own for the iPhone
-status: spec'd
+status: done
 created: 2026-12-24
 updated: 2026-12-24
 ---
@@ -28,3 +28,9 @@ To decide in the spec:
 - What the trial on a real iPhone shows: switching between Sound and Perform while playing, the wood around the notch, the brackets next to the home indicator, and the size of the steps.
 
 Out of scope: a portrait layout, and changes to the tablet and desktop design.
+
+## Result of the check by hand (step 9)
+
+Checked by the user on 2026-12-24, with the build of commit `04aedf3` through `pnpm preview:device`: it passes. No follow-up tickets.
+
+The list that was checked: on the iPhone, in Safari and from the home screen, the fit, the wood around the notch, the brackets next to the home bar, switching between Sound and Perform, the waveform sweep, setting the tempo, FILL held while the DJ filter turns, Mute and Solo by a second finger, and turning to portrait and back while playing. On a tablet or at 1280 × 800, that the original looks the same as before; in Chrome at 1280 × 800 its screenshots were also byte-identical to those from before this ticket.

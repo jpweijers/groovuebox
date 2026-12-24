@@ -2,16 +2,12 @@
 import { useGroovebox } from '@/composables/useGroovebox.ts'
 import HardwareSection from '@/components/Hardware/HardwareSection.vue'
 import HardwareEncoder from '@/components/Hardware/HardwareEncoder.vue'
-import HardwareButton from '@/components/Hardware/HardwareButton.vue'
 import HardwareLCD from '@/components/Hardware/HardwareLCD.vue'
-import TriangleIcon from '@/components/Hardware/TriangleIcon.vue'
+import TransportButtons from '@/components/Groovebox/TransportButtons.vue'
+import ResetButtons from '@/components/Groovebox/ResetButtons.vue'
 import { TEMPO } from '@/domain/tempo.ts'
 
-/** Long enough that a bump doesn't wipe the groove, short enough not to feel like waiting. */
-const RESET_HOLD_MS = 500
-
-const { state, presetTempo, setBpm, play, stop, resetAllTracks, resetToStartingGroove } =
-  useGroovebox()
+const { state, presetTempo, setBpm } = useGroovebox()
 </script>
 <template>
   <HardwareSection class="global" title="Global">
@@ -25,16 +21,8 @@ const { state, presetTempo, setBpm, play, stop, resetAllTracks, resetToStartingG
       @update:model-value="(bpm) => setBpm(bpm)"
     />
     <div class="transport">
-      <HardwareButton @tap="stop()">■ STOP</HardwareButton>
-      <HardwareButton :active="state.isPlaying" class="play" @tap="play()"
-        ><TriangleIcon direction="right" /> PLAY</HardwareButton
-      >
-      <HardwareButton hold :hold-ms="RESET_HOLD_MS" @hold="resetAllTracks()"
-        >Clear All</HardwareButton
-      >
-      <HardwareButton hold :hold-ms="RESET_HOLD_MS" @hold="resetToStartingGroove()"
-        >Reset</HardwareButton
-      >
+      <TransportButtons />
+      <ResetButtons />
     </div>
   </HardwareSection>
 </template>
@@ -53,11 +41,6 @@ const { state, presetTempo, setBpm, play, stop, resetAllTracks, resetToStartingG
 .transport {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
   gap: 12px;
-}
-
-.play {
-  color: #9fe08f;
 }
 </style>

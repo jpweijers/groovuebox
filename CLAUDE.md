@@ -65,6 +65,12 @@ There is no `test` script: `pnpm test` proves nothing. Run `pnpm check` before c
 
 **Displays:** `useWaveform` and `useMixWave` do the Vue and timing side; the calculations are pure functions in `src/audio/waveform.ts` and `mix-wave.ts`. While a knob turns, long samples use an approximate waveform, and an exact one follows 200 ms after the last change.
 
+**Two layouts:** `App.vue` shows `PhoneGroovebox.vue` on a phone in landscape (at most 500px high) and `Groovebox.vue` everywhere else. Turning the phone swaps them: the groove plays on, but the open page and view start at their defaults.
+
+- Both are compositions of the same components in `src/components/Groovebox/`, so a control is built once. A layout sizes a component through a class on its root, or a custom property such as `--button-min-height`. Never use `:deep()` or copy a component for the phone.
+- The `compact` prop of `Parameters`, `Sequencer`, `HardwareDisplay` and `HardwareSequencerStep` is their version for the phone. It only changes how they look, never how they work, and without it nothing may move on the original.
+- In the Perform view, `Parameters` is hidden but stays mounted, so that a held knob keeps working and its page is remembered. With `visible` false its display does no work.
+
 `src/components/Hardware/` holds the generic controls (knob, button, display); `src/components/Groovebox/` connects them to `useGroovebox`.
 
 **Imports between these layers are restricted** by `boundaries` in `.fallowrc.json`, and `pnpm check` fails on a new violation:
