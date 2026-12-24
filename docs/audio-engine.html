@@ -1,0 +1,1707 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>GrooVueBox audio engine</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      body {
+        margin: 0;
+        background: #eff1f5;
+        color: #4c4f69;
+        font:
+          16px/1.55 Inter,
+          system-ui,
+          sans-serif;
+        overflow-x: clip;
+      }
+      main {
+        max-width: 1240px;
+        margin: auto;
+        padding: 32px max(16px, 3vw) 56px;
+      }
+      h1 {
+        font-size: clamp(32px, 5vw, 46px);
+        line-height: 1.05;
+        margin: 0 0 12px;
+        color: #4c4f69;
+      }
+      h2 {
+        font-size: 26px;
+        line-height: 1.2;
+        margin: 56px 0 8px;
+        color: #4c4f69;
+      }
+      p {
+        max-width: 68ch;
+        margin: 0 0 20px;
+      }
+      figure {
+        margin: 0;
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      .scroll:focus-visible {
+        outline: 2px solid #1e66f5;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        min-width: 960px;
+        height: auto;
+        font-family: inherit;
+      }
+      figcaption {
+        max-width: 72ch;
+        margin-top: 16px;
+      }
+      b {
+        color: #4c4f69;
+      }
+      i {
+        font-style: normal;
+        color: #fe640b;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>GrooVueBox audio engine</h1>
+      <p>
+        Follow a hit from the top left to the speakers. Boxes with a dashed outline are taken out of
+        the path when they aren’t in use, to save audio-thread work. <i>Orange lines</i> are timing,
+        not sound.
+      </p>
+      <figure>
+        <div
+          class="scroll"
+          tabindex="0"
+          role="region"
+          aria-label="Diagram, scrolls sideways on a small screen"
+        >
+          <svg
+            viewBox="0 0 1080 970"
+            role="img"
+            aria-label="Signal path: each track runs through its own effects, then all but the kick go through the pump, and everything passes the master effects and compressor to the speakers"
+          >
+            <defs>
+              <marker
+                id="a"
+                viewBox="0 0 8 8"
+                refX="7"
+                refY="4"
+                markerWidth="8"
+                markerHeight="8"
+                markerUnits="userSpaceOnUse"
+                orient="auto"
+              >
+                <path d="M0 0L8 4L0 8z" fill="#4c4f69" />
+              </marker>
+              <marker
+                id="t"
+                viewBox="0 0 8 8"
+                refX="7"
+                refY="4"
+                markerWidth="8"
+                markerHeight="8"
+                markerUnits="userSpaceOnUse"
+                orient="auto"
+              >
+                <path d="M0 0L8 4L0 8z" fill="#fe640b" />
+              </marker>
+            </defs>
+            <rect x="10" y="10" width="1060" height="290" rx="12" fill="#dce0e8" />
+            <text x="33" y="46" text-anchor="start" font-size="16" font-weight="600" fill="#4c4f69">
+              TrackChannel, one for each of the 8 tracks
+            </text>
+            <rect x="10" y="664" width="1060" height="296" rx="12" fill="#dce0e8" />
+            <text
+              x="1047"
+              y="694"
+              text-anchor="end"
+              font-size="16"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Master, on the whole mix
+            </text>
+            <path
+              d="M137 114H162"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M267 114H292"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M397 114H422"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M527 114H552"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M657 114H682"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M787 114H812"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M917 114H942"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M735 138V189"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <text x="727" y="170" text-anchor="end" font-size="13" font-weight="400" fill="#4c4f69">
+              send
+            </text>
+            <path
+              d="M787 208H865V139"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M787 226H806V262H664V214H682"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <text
+              x="735"
+              y="280"
+              text-anchor="middle"
+              font-size="13"
+              font-weight="400"
+              fill="#4c4f69"
+            >
+              feedback
+            </text>
+            <path
+              d="M965 138V374H805"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <text
+              x="885"
+              y="364"
+              text-anchor="middle"
+              font-size="13"
+              font-weight="400"
+              fill="#4c4f69"
+            >
+              reverb send
+            </text>
+            <path
+              d="M985 138V454H805"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <text
+              x="885"
+              y="444"
+              text-anchor="middle"
+              font-size="13"
+              font-weight="400"
+              fill="#4c4f69"
+            >
+              while thrown
+            </text>
+            <path
+              d="M1005 138V534H505"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <text
+              x="885"
+              y="524"
+              text-anchor="middle"
+              font-size="13"
+              font-weight="400"
+              fill="#4c4f69"
+            >
+              all but the kick
+            </text>
+            <path
+              d="M1025 138V614H138"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <text
+              x="885"
+              y="604"
+              text-anchor="middle"
+              font-size="13"
+              font-weight="400"
+              fill="#4c4f69"
+            >
+              the kick
+            </text>
+            <path
+              d="M700 374H440V509"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M700 454H466V509"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M400 534H138"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M85 138V480H416V509"
+              fill="none"
+              stroke="#fe640b"
+              stroke-width="2"
+              marker-end="url(#t)"
+            />
+            <text
+              x="96"
+              y="470"
+              text-anchor="start"
+              font-size="13"
+              font-weight="400"
+              fill="#fe640b"
+            >
+              every kick hit triggers a dip
+            </text>
+            <path
+              d="M85 638V709"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M137 734H162"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M267 734H292"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M397 734H422"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M527 734H552"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M657 734H682"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M787 734H812"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M215 800V759"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M540 734V824H552"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M800 734V824H788"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M605 848V889"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M735 848V889"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <rect
+              x="33"
+              y="90"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="85.0"
+              y="111.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Voice
+            </text>
+            <text x="85.0" y="128.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              one hit
+            </text>
+            <rect
+              x="163"
+              y="90"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+              stroke-dasharray="5 4"
+            />
+            <text
+              x="215.0"
+              y="111.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Bitcrusher
+            </text>
+            <text x="215.0" y="128.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              worklet
+            </text>
+            <rect
+              x="293"
+              y="90"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+              stroke-dasharray="5 4"
+            />
+            <text
+              x="345.0"
+              y="119.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Distortion
+            </text>
+            <rect
+              x="423"
+              y="90"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="475.0"
+              y="119.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Lowpass
+            </text>
+            <rect
+              x="553"
+              y="90"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="605.0"
+              y="119.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Volume
+            </text>
+            <rect
+              x="683"
+              y="90"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="735.0"
+              y="119.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Pan
+            </text>
+            <rect
+              x="813"
+              y="90"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="865.0"
+              y="111.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Mix
+            </text>
+            <text x="865.0" y="128.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              dry + echoes
+            </text>
+            <rect
+              x="943"
+              y="90"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="995.0"
+              y="111.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Mute
+            </text>
+            <text x="995.0" y="128.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              mute and solo
+            </text>
+            <rect
+              x="683"
+              y="190"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+              stroke-dasharray="5 4"
+            />
+            <text
+              x="735.0"
+              y="211.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Delay
+            </text>
+            <text x="735.0" y="228.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              per track
+            </text>
+            <rect
+              x="700"
+              y="350"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="752.0"
+              y="371.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Reverb
+            </text>
+            <text x="752.0" y="388.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              one, shared
+            </text>
+            <rect
+              x="700"
+              y="430"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+              stroke-dasharray="5 4"
+            />
+            <text
+              x="752.0"
+              y="451.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              ThrowEcho
+            </text>
+            <text x="752.0" y="468.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              one, shared
+            </text>
+            <rect
+              x="400"
+              y="510"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="452.0"
+              y="531.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Pump
+            </text>
+            <text x="452.0" y="548.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              one gain
+            </text>
+            <rect
+              x="33"
+              y="510"
+              width="104"
+              height="128"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="85.0"
+              y="571.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Music
+            </text>
+            <text x="85.0" y="588.0" text-anchor="middle" font-size="12" fill="#5c5f77">sum</text>
+            <rect
+              x="33"
+              y="710"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+              stroke-dasharray="5 4"
+            />
+            <text
+              x="85.0"
+              y="739.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              TapeWobble
+            </text>
+            <rect
+              x="163"
+              y="710"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="215.0"
+              y="731.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Master
+            </text>
+            <text x="215.0" y="748.0" text-anchor="middle" font-size="12" fill="#5c5f77">sum</text>
+            <rect
+              x="293"
+              y="710"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+              stroke-dasharray="5 4"
+            />
+            <text
+              x="345.0"
+              y="731.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              TapeStop
+            </text>
+            <text x="345.0" y="748.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              TAPE button
+            </text>
+            <rect
+              x="423"
+              y="710"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+              stroke-dasharray="5 4"
+            />
+            <text
+              x="475.0"
+              y="731.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              DjFilter
+            </text>
+            <text x="475.0" y="748.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              low + high
+            </text>
+            <rect
+              x="553"
+              y="710"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="605.0"
+              y="739.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Compressor
+            </text>
+            <rect
+              x="683"
+              y="710"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="735.0"
+              y="731.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Make-up
+            </text>
+            <text x="735.0" y="748.0" text-anchor="middle" font-size="12" fill="#5c5f77">gain</text>
+            <rect
+              x="813"
+              y="710"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="2.5"
+              stroke="#40a02b"
+            />
+            <text
+              x="865.0"
+              y="739.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Speakers
+            </text>
+            <rect
+              x="163"
+              y="800"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+              stroke-dasharray="5 4"
+            />
+            <text
+              x="215.0"
+              y="821.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Crackle
+            </text>
+            <text x="215.0" y="838.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              while playing
+            </text>
+            <rect
+              x="553"
+              y="800"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="605.0"
+              y="821.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Analyser
+            </text>
+            <text x="605.0" y="838.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              6 ms later
+            </text>
+            <rect
+              x="683"
+              y="800"
+              width="104"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="735.0"
+              y="821.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Analyser
+            </text>
+            <text x="735.0" y="838.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              after
+            </text>
+            <rect
+              x="553"
+              y="890"
+              width="234"
+              height="48"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="670.0"
+              y="911.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              readMix()
+            </text>
+            <text x="670.0" y="928.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              for the display
+            </text>
+          </svg>
+        </div>
+        <figcaption>
+          <b>The kick goes around the pump that it triggers.</b> The other tracks, the reverb and
+          the throw echo dip under it. A muted kick still triggers the dip. The first analyser is
+          delayed by 6 ms to line up with the compressor’s look-ahead.
+        </figcaption>
+      </figure>
+      <h2>What drives it</h2>
+      <p>Two separate routes reach the engine: changes to the sound, and the timing of hits.</p>
+      <figure>
+        <div
+          class="scroll"
+          tabindex="0"
+          role="region"
+          aria-label="Diagram, scrolls sideways on a small screen"
+        >
+          <svg
+            viewBox="0 0 1080 520"
+            role="img"
+            aria-label="Control: state changes reach the engine through update, while a Worker timer drives the scheduler that calls playSample ahead of time"
+          >
+            <path
+              d="M172 172H235"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M172 322H235"
+              fill="none"
+              stroke="#fe640b"
+              stroke-width="2"
+              marker-end="url(#t)"
+            />
+            <path
+              d="M396 172H459"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M396 322H459"
+              fill="none"
+              stroke="#fe640b"
+              stroke-width="2"
+              marker-end="url(#t)"
+            />
+            <path
+              d="M620 172H683"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M620 322H683"
+              fill="none"
+              stroke="#fe640b"
+              stroke-width="2"
+              marker-end="url(#t)"
+            />
+            <path
+              d="M844 172H907"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M844 322H907"
+              fill="none"
+              stroke="#fe640b"
+              stroke-width="2"
+              marker-end="url(#t)"
+            />
+            <path
+              d="M764 84V139"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <text
+              x="776"
+              y="116"
+              text-anchor="start"
+              font-size="13"
+              font-weight="400"
+              fill="#4c4f69"
+            >
+              decoded samples
+            </text>
+            <path
+              d="M316 204V289"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <text
+              x="328"
+              y="252"
+              text-anchor="start"
+              font-size="13"
+              font-weight="400"
+              fill="#4c4f69"
+            >
+              tempo, tracks, FILL and REPEAT, read per step
+            </text>
+            <path
+              d="M988 290V205"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <text x="976" y="252" text-anchor="end" font-size="13" font-weight="400" fill="#4c4f69">
+              plays into its channel
+            </text>
+            <path
+              d="M316 354V439"
+              fill="none"
+              stroke="#fe640b"
+              stroke-width="2"
+              marker-end="url(#t)"
+            />
+            <text
+              x="328"
+              y="402"
+              text-anchor="start"
+              font-size="13"
+              font-weight="400"
+              fill="#fe640b"
+            >
+              the same moments, for the screen
+            </text>
+            <path
+              d="M236 472H173"
+              fill="none"
+              stroke="#fe640b"
+              stroke-width="2"
+              marker-end="url(#t)"
+            />
+            <rect
+              x="684"
+              y="20"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="764.0"
+              y="49.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              SampleLibrary
+            </text>
+            <text x="764.0" y="66.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              fetches and decodes
+            </text>
+            <rect
+              x="12"
+              y="140"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="92.0"
+              y="169.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Components
+            </text>
+            <text x="92.0" y="186.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              taps and knobs
+            </text>
+            <rect
+              x="236"
+              y="140"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="316.0"
+              y="169.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              useGroovebox
+            </text>
+            <text x="316.0" y="186.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              owns all state
+            </text>
+            <rect
+              x="460"
+              y="140"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="540.0"
+              y="169.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Deep watch
+            </text>
+            <text x="540.0" y="186.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              at most once a frame
+            </text>
+            <rect
+              x="684"
+              y="140"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="764.0"
+              y="169.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              update()
+            </text>
+            <text x="764.0" y="186.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              applies only changes
+            </text>
+            <rect
+              x="908"
+              y="140"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="988.0"
+              y="169.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Audio nodes
+            </text>
+            <text x="988.0" y="186.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              channels and master
+            </text>
+            <rect
+              x="12"
+              y="290"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="92.0"
+              y="319.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Worker timer
+            </text>
+            <text x="92.0" y="336.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              ticks every 25 ms
+            </text>
+            <rect
+              x="236"
+              y="290"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="316.0"
+              y="319.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              SequenceScheduler
+            </text>
+            <text x="316.0" y="336.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              swing, offset, bars
+            </text>
+            <rect
+              x="460"
+              y="290"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="540.0"
+              y="319.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Event queue
+            </text>
+            <text x="540.0" y="336.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              sorted by time
+            </text>
+            <rect
+              x="684"
+              y="290"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="764.0"
+              y="319.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              playSample()
+            </text>
+            <text x="764.0" y="336.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              up to 0.1 s ahead
+            </text>
+            <rect
+              x="908"
+              y="290"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="988.0"
+              y="319.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Voice
+            </text>
+            <text x="988.0" y="336.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              starts on audio clock
+            </text>
+            <rect
+              x="236"
+              y="440"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="316.0"
+              y="469.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Visual timers
+            </text>
+            <text x="316.0" y="486.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              add output latency
+            </text>
+            <rect
+              x="12"
+              y="440"
+              width="160"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="2.5"
+              stroke="#40a02b"
+            />
+            <text
+              x="92.0"
+              y="469.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Lit step and hits
+            </text>
+            <text x="92.0" y="486.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              match what you hear
+            </text>
+          </svg>
+        </div>
+        <figcaption>
+          <b
+            >Hits are handed over up to 0.1 s ahead, so short main-thread delays don’t shift the
+            beat.</b
+          >
+          The Worker keeps ticking while the screen is busy, and each hit starts on the audio clock.
+          The AudioContext only exists after the first Play. Until then, update() just remembers the
+          state.
+        </figcaption>
+      </figure>
+      <h2>Architecture layers</h2>
+      <p>
+        A file may import from any layer below its own, never from one above.
+        <code>pnpm check</code> fails on a new import that breaks this.
+      </p>
+      <figure>
+        <div
+          class="scroll"
+          tabindex="0"
+          role="region"
+          aria-label="Diagram, scrolls sideways on a small screen"
+        >
+          <svg
+            viewBox="0 0 1080 584"
+            role="img"
+            aria-label="Layers from top to bottom: screens, then controls and state, then composables, then audio and engine, then domain. Imports go down only, and screens may not import the engine"
+          >
+            <defs>
+              <marker
+                id="n"
+                viewBox="0 0 8 8"
+                refX="7"
+                refY="4"
+                markerWidth="8"
+                markerHeight="8"
+                markerUnits="userSpaceOnUse"
+                orient="auto"
+              >
+                <path d="M0 0L8 4L0 8z" fill="#d20f39" />
+              </marker>
+            </defs>
+            <path
+              d="M300 84V139"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M700 84V139"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M300 204V259"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M700 204V259"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M300 324V379"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M700 324V379"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M300 444V499"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M700 444V499"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M450 404H549"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M550 420H451"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <path
+              d="M80 20V564"
+              fill="none"
+              stroke="#4c4f69"
+              stroke-width="2"
+              marker-end="url(#a)"
+            />
+            <text
+              transform="translate(66 292) rotate(-90)"
+              text-anchor="middle"
+              font-size="13"
+              fill="#4c4f69"
+            >
+              imports go down, to any lower layer
+            </text>
+            <path
+              d="M850 52H930V412H851"
+              fill="none"
+              stroke="#d20f39"
+              stroke-width="2"
+              stroke-dasharray="5 4"
+              marker-end="url(#n)"
+            />
+            <path d="M922 224L938 240M938 224L922 240" stroke="#d20f39" stroke-width="3" />
+            <text
+              x="948"
+              y="237"
+              text-anchor="start"
+              font-size="13"
+              font-weight="400"
+              fill="#d20f39"
+            >
+              not allowed
+            </text>
+            <rect
+              x="150"
+              y="20"
+              width="700"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="500.0"
+              y="49.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Screens
+            </text>
+            <text x="500.0" y="66.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              src/components/Groovebox/
+            </text>
+            <rect
+              x="150"
+              y="140"
+              width="300"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="300.0"
+              y="169.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Controls
+            </text>
+            <text x="300.0" y="186.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              Hardware/ and components/*.vue
+            </text>
+            <rect
+              x="550"
+              y="140"
+              width="300"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="700.0"
+              y="169.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              State
+            </text>
+            <text x="700.0" y="186.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              useGroovebox.ts
+            </text>
+            <rect
+              x="150"
+              y="260"
+              width="700"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="500.0"
+              y="289.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Composables
+            </text>
+            <text x="500.0" y="306.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              the rest of src/composables/
+            </text>
+            <rect
+              x="150"
+              y="380"
+              width="300"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="300.0"
+              y="409.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Audio
+            </text>
+            <text x="300.0" y="426.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              the rest of src/audio/
+            </text>
+            <rect
+              x="550"
+              y="380"
+              width="300"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="700.0"
+              y="409.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Engine
+            </text>
+            <text x="700.0" y="426.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              AudioEngine.ts
+            </text>
+            <rect
+              x="150"
+              y="500"
+              width="700"
+              height="64"
+              rx="6"
+              fill="#eff1f5"
+              stroke-width="1"
+              stroke="#7c7f93"
+            />
+            <text
+              x="500.0"
+              y="529.0"
+              text-anchor="middle"
+              font-size="14"
+              font-weight="600"
+              fill="#4c4f69"
+            >
+              Domain
+            </text>
+            <text x="500.0" y="546.0" text-anchor="middle" font-size="12" fill="#5c5f77">
+              src/domain/, imports nothing
+            </text>
+          </svg>
+        </div>
+        <figcaption>
+          <b>Two rules are stricter.</b> Screens don’t import the engine: changes go through
+          <code>useGroovebox</code>. Controls import only composables, so they know nothing about
+          the groovebox. Audio and engine may import each other, and specs may import anything. The
+          rules are in <code>boundaries</code> in <code>.fallowrc.json</code>;
+          <code>pnpm exec fallow guard &lt;file&gt;</code> shows what one file may import.
+        </figcaption>
+      </figure>
+    </main>
+  </body>
+</html>
